@@ -58,7 +58,6 @@ public:
   std::unique_ptr<DNSPacket> question(DNSPacket&); //!< hand us a DNS packet with a question, we give you an answer
   PacketHandler(Logr::log_t slog); 
   ~PacketHandler(); // defined in packethandler.cc, and does --count
-  static int numRunning(){return s_count;}; //!< Returns the number of running PacketHandlers. Called by Distributor
  
   UeberBackend *getBackend();
 
@@ -75,7 +74,6 @@ private:
   std::unique_ptr<DNSPacket> doQuestionInner(DNSPacket&); //!< hand us a DNS packet with a question, we give you an answer
   int tryAutoPrimary(const DNSPacket& p);
   int processNotify(const DNSPacket& );
-  void addRootReferral(DNSPacket& r);
   int doChaosRequest(const DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target) const;
   bool addDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r);
   bool addCDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData &sd);
