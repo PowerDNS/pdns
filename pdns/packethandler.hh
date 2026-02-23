@@ -59,7 +59,7 @@ public:
   PacketHandler(Logr::log_t slog); 
   ~PacketHandler(); // defined in packethandler.cc, and does --count
  
-  UeberBackend *getBackend();
+  UeberBackend *getBackend() { return &B; }
 
   int tryAutoPrimarySynchronous(const DNSPacket& p, const DNSName& tsigkeyname);
   bool checkForCorrectTSIG(const DNSPacket& packet, DNSName* tsigkeyname, string* secret, TSIGRecordContent* tsigContent);

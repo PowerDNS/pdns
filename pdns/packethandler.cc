@@ -90,11 +90,6 @@ PacketHandler::PacketHandler(Logr::log_t slog) :
   }
 }
 
-UeberBackend *PacketHandler::getBackend()
-{
-  return &B;
-}
-
 PacketHandler::~PacketHandler()
 {
   --s_count;
