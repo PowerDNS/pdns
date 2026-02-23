@@ -139,7 +139,7 @@ DNSName::DNSName(const char* pos, size_t len, size_t offset, bool uncompress, ui
   packetParser(pos, len, offset, uncompress, qtype, qclass, consumed, 0, minOffset, 0, pointerBudget);
 }
 
-static void checkLabelLength(uint8_t length)
+static void checkLabelLength(size_t length)
 {
   if (length == 0) {
     throw std::range_error("no such thing as an empty label to append");
@@ -463,11 +463,9 @@ DNSName DNSName::labelReverse() const
 
 void DNSName::appendRawLabel(const std::string& label)
 {
-  appendRawLabel(label.c_str(), label.length());
-}
+  const char* start = label.c_str();
+  auto length = label.length();
 
-void DNSName::appendRawLabel(const char* start, unsigned int length)
-{
   checkLabelLength(length);
 
   // reserve one byte for the label length
