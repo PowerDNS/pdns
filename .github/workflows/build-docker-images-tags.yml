@@ -60,6 +60,7 @@ jobs:
       build-args: |-
         DOCKER_FAKE_RELEASE=YES
       push: true
+      registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
     secrets:
       DOCKERHUB_ORGANIZATION_NAME: ${{ secrets.DOCKERHUB_ORGANIZATION_NAME }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -82,6 +83,7 @@ jobs:
       build-args: |-
         DOCKER_FAKE_RELEASE=YES
       push: true
+      registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
     secrets:
       DOCKERHUB_ORGANIZATION_NAME: ${{ secrets.DOCKERHUB_ORGANIZATION_NAME }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -104,6 +106,7 @@ jobs:
       build-args: |-
         DOCKER_FAKE_RELEASE=YES
       push: true
+      registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
     secrets:
       DOCKERHUB_ORGANIZATION_NAME: ${{ secrets.DOCKERHUB_ORGANIZATION_NAME }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
