@@ -1027,7 +1027,7 @@ static int checkZoneRecords(UeberBackend &B, const ZoneName& zone, const vector<
   }
   std::vector<Check::diag> errors;
 
-  checkZone(slog, records, zone, flags, errors);
+  checkZone(slog, records, zone, di.kind, flags, errors);
 
   for (const auto& error : errors) {
     const auto [prio, qname, type, why] = error;
