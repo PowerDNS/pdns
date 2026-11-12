@@ -1215,6 +1215,72 @@ BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_ns_nxd)
   BOOST_CHECK_LT(g_recCache->get(now, DNSName("spoofed.ns."), QType(QType::AAAA), MemRecursorCache::None, &cached, who), 0);
 }
 
+BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_pass2_cname_additional)
+{
+  std::unique_ptr<SyncRes> sr;
+  initSR(sr, false, false);
+
+  primeHints();
+
+  const DNSName target ("www.powerdns.com.");
+
+  sr->setAsyncCallback([&](const ComboAddress& /* ip */, const DNSName& /* domain */, int /* type */, bool /* doTCP */, bool /* sendRDQuery */, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
+    setLWResult(res, RCode::NoError, true, false, true);
+    addRecordToLW(res, "www.powerdns.com.", QType::CNAME, "chain.follow.", DNSResourceRecord::ANSWER);
+    addRecordToLW(res, "www.powerdns.com.", QType::MX, "10 should.be.scrubbed.", DNSResourceRecord::ANSWER);
+    addRecordToLW(res, "should.be.scrubbed.", QType::A, "192.0.2.1", DNSResourceRecord::ADDITIONAL, 3600);
+    addRecordToLW(res, "should.be.scrubbed.", QType::AAAA, "2001:DB8::1", DNSResourceRecord::ADDITIONAL, 3600);
+    return LWResult::Result::Success;
+  });
+
+  const time_t now = sr->getNow().tv_sec;
+
+  vector<DNSRecord> ret;
+  int res = sr->beginResolve(target, QType(QType::MX), QClass::IN, ret);
+  BOOST_CHECK_EQUAL(res, RCode::NoError);
+  BOOST_CHECK_EQUAL(ret.size(), 1U);
+
+  const ComboAddress who;
+  vector<DNSRecord> cached;
+
+  BOOST_CHECK_GE(g_recCache->get(now, target, QType(QType::CNAME), MemRecursorCache::None, &cached, who), 0);
+  BOOST_CHECK_LT(g_recCache->get(now, DNSName("should.be.scrubbed."), QType(QType::A), MemRecursorCache::None, &cached, who), 0);
+  BOOST_CHECK_LT(g_recCache->get(now, DNSName("should.be.scrubbed."), QType(QType::AAAA), MemRecursorCache::None, &cached, who), 0);
+}
+
+BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_pass2_mx_additional)
+{
+  std::unique_ptr<SyncRes> sr;
+  initSR(sr, false, false);
+
+  primeHints();
+
+  const DNSName target ("www.powerdns.com.");
+
+  sr->setAsyncCallback([&](const ComboAddress& /* ip */, const DNSName& /* domain */, int /* type */, bool /* doTCP */, bool /* sendRDQuery */, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
+    setLWResult(res, RCode::NoError, true, false, true);
+    addRecordToLW(res, "scrub.powerdns.com.", QType::MX, "10 should.be.scrubbed.", DNSResourceRecord::ANSWER);
+    addRecordToLW(res, "should.be.scrubbed.", QType::A, "192.0.2.1", DNSResourceRecord::ADDITIONAL, 3600);
+    addRecordToLW(res, "should.be.scrubbed.", QType::AAAA, "2001:DB8::1", DNSResourceRecord::ADDITIONAL, 3600);
+    return LWResult::Result::Success;
+  });
+
+  const time_t now = sr->getNow().tv_sec;
+
+  vector<DNSRecord> ret;
+  int res = sr->beginResolve(target, QType(QType::MX), QClass::IN, ret);
+  BOOST_CHECK_EQUAL(res, RCode::NoError);
+  BOOST_CHECK_EQUAL(ret.size(), 0U);
+
+  const ComboAddress who;
+  vector<DNSRecord> cached;
+
+  BOOST_CHECK_LT(g_recCache->get(now, target, QType(QType::MX), MemRecursorCache::None, &cached, who), 0);
+  BOOST_CHECK_LT(g_recCache->get(now, DNSName("scrub.powerdns.com."), QType(QType::MX), MemRecursorCache::None, &cached, who), 0);
+  BOOST_CHECK_LT(g_recCache->get(now, DNSName("should.be.scrubbed."), QType(QType::A), MemRecursorCache::None, &cached, who), 0);
+  BOOST_CHECK_LT(g_recCache->get(now, DNSName("should.be.scrubbed."), QType(QType::AAAA), MemRecursorCache::None, &cached, who), 0);
+}
+
 BOOST_AUTO_TEST_CASE(test_dnssec_validation_referral_on_ds_query_insecure)
 {
   /*
