@@ -1931,7 +1931,7 @@ static bool checkNewRecords(HttpResponse* resp, vector<DNSResourceRecord>& recor
   if (!::arg().mustDo("enable-lua-record-updates")) {
     for (const auto& rec : records) {
       if (rec.qtype == QType::LUA) {
-        diagnostics.emplace_back(std::make_tuple(Logr::Error, rec.qname, rec.qtype, std::string("update of Lua records is not allowed")));
+        diagnostics.emplace_back(Logr::Error, rec.qname, rec.qtype, std::string("update of Lua records is not allowed"));
       }
     }
   }
@@ -1949,6 +1949,7 @@ static bool checkNewRecords(HttpResponse* resp, vector<DNSResourceRecord>& recor
 
   Json::array errs;
   for (const auto& error : diagnostics) {
+    // NOLINTNEXTLINE(readability-identifier-length): clang-tidy does not understand _ is special
     const auto& [_, qname, type, why] = error; // we report everything as errors
     errs.emplace_back(std::string{"RRset "} + qname.toString() + " IN " + type.toString() + ": " + why);
   }
