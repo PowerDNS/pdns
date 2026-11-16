@@ -1484,6 +1484,22 @@ int main(int argc, char** argv)
       }
     }
 
+    {
+      const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
+      for (const auto& plugin : immutable.d_plugins) {
+        const auto& func = plugin.second.d_description.d_configurationDone;
+        if (!func) {
+          cerr<<"no config done callback for "<<plugin.first<<endl;
+          continue;
+        }
+        cerr<<"calling config done callback for "<<plugin.first<<endl;
+        auto error = func();
+        if (error.has_value()) {
+          cerr<<error.value()<<endl;
+        }
+      }
+    }
+
     dnsdist::configuration::setImmutableConfigurationDone();
 
     {
