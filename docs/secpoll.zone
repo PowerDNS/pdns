@@ -172,6 +172,7 @@ auth-5.1.4.security-status                              60 IN TXT "3 Upgrade now
 auth-5.1.5.security-status                              60 IN TXT "3 Upgrade now, see https://doc.powerdns.com/authoritative/security-advisories/powerdns-advisory-2026-14.html"
 auth-5.1.6.security-status                              60 IN TXT "1 OK"
 auth-5.1.7.security-status                              60 IN TXT "1 OK"
+auth-5.2.0-alpha1.security-status                       60 IN TXT "1 Unsupported pre-release"
 
 ; Auth Debian
 auth-3.4.1-2.debian.security-status                     60 IN TXT "3 Upgrade now, see https://docs.powerdns.com/authoritative/appendices/EOL.html"
