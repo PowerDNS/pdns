@@ -51,9 +51,6 @@ jobs:
         # a pull request then we can checkout the head.
         fetch-depth: 2
         persist-credentials: false
-    - uses: actions/setup-python@v6
-      with:
-        python-version: '3.13'
 
     - name: Update repository metadata
       run: |
@@ -61,7 +58,7 @@ jobs:
 
     - name: Install python invoke and needed libs
       run: |
-        sudo apt-get -qq -y --no-install-recommends install python3 python3-pip python3-invoke python3-git python3-unidiff ccache
+        sudo apt-get -qq -y --no-install-recommends install python3 python3-pip python3-invoke python3-git python3-unidiff python3-yaml ccache
 
     - name: Install clang-tidy tools
       run: |
@@ -87,22 +84,23 @@ jobs:
     - name: Build auth
       if: matrix.product == 'auth'
       run: |
-        inv ci-auth-make-bear
+        inv ci-auth-build
     - name: Print ccache stats
       if: matrix.product == 'auth'
       run: ccache -s
-    - name: Run clang-tidy for auth
+
+    - name: Run SAST scanner for auth
       if: matrix.product == 'auth'
-      run: clang-tidy-${CLANG_VERSION} --config-file=.clang-tidy.bugs pdns/*.cc pdns/backends/*.cc modules/*/*.cc -p build -export-fixes=$REPO_HOME/clang-fixes.yml -extra-arg=-ferror-limit=0
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database . --export-fixes $REPO_HOME/sast-auth-clang-fixes.yml
 
     - name: Generate SAST reports for auth
       if: matrix.product == 'auth'
-      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/clang-fixes.yml --output-yaml-file $REPO_HOME/sast-report.yml --output-md-file $REPO_HOME/sast-report.md
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-auth-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-auth-report.yml --output-md-file $REPO_HOME/sast-auth-report.md
 
     - name: Upload digest
       uses: actions/upload-artifact@v7
       with:
         name: sast-${{ inputs.product }}
-        path: ${{ env.REPO_HOME }}/sast-report*
+        path: ${{ env.REPO_HOME }}/sast-*
         if-no-files-found: error
         retention-days: 30
