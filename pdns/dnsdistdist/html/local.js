@@ -55,6 +55,16 @@ $(document).ready(function() {
         row.append(cell);
     }
 
+    var durationFormat = Intl?.DurationFormat ? new Intl.DurationFormat('en', { style: 'long' }) : null;
+
+    function formatDuration(seconds){
+        var duration = Temporal?.Duration?.from({ seconds }).round({ largestUnit: 'days' });
+        if (!durationFormat || !duration) {
+            return seconds + " seconds";
+        }
+        return durationFormat.format(duration);
+    }
+
     function update()
     {
         $.ajax({
@@ -67,7 +77,7 @@ $(document).ready(function() {
                 $("#acl-drops").text(data["acl-drops"]);
                 $("#dyn-drops").text(data["dyn-blocked"]);
                 $("#rule-drops").text(data["rule-drop"]);
-                $("#uptime").text(moment.duration(data["uptime"]*1000.0).humanize());
+                $("#uptime").text(formatDuration(data["uptime"]));
                 $("#latency").text((data["latency-avg10000"]/1000.0).toFixed(2));
                 $("#latency-tcp").text((data["latency-tcp-avg10000"]/1000.0).toFixed(2));
                 $("#latency-dot").text((data["latency-dot-avg10000"]/1000.0).toFixed(2));
