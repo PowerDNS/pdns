@@ -33,15 +33,40 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     YaHTTP::Request req;
 
     yarl.initialize(&req);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     bool finished = yarl.feed(std::string(reinterpret_cast<const char*>(data), size));
     if (finished) {
       yarl.finalize();
     }
   }
+  // NOLINTNEXTLINE(bugprone-empty-catch)
   catch (const YaHTTP::ParseError& e) {
   }
+  // NOLINTNEXTLINE(bugprone-empty-catch)
   catch (const std::exception& e) {
   }
+  // NOLINTNEXTLINE(bugprone-empty-catch)
+  catch (...) {
+  }
+
+  try {
+    YaHTTP::AsyncResponseLoader yarl;
+    YaHTTP::Response resp;
+
+    yarl.initialize(&resp);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    bool finished = yarl.feed(std::string(reinterpret_cast<const char*>(data), size));
+    if (finished) {
+      yarl.finalize();
+    }
+  }
+  // NOLINTNEXTLINE(bugprone-empty-catch)
+  catch (const YaHTTP::ParseError& e) {
+  }
+  // NOLINTNEXTLINE(bugprone-empty-catch)
+  catch (const std::exception& e) {
+  }
+  // NOLINTNEXTLINE(bugprone-empty-catch)
   catch (...) {
   }
 
