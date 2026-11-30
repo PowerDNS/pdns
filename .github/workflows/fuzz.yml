@@ -8,11 +8,13 @@ on:
       - '**.h'
       - '**.hh'
       - '**.hpp'
-      - '**.py'
-      - '**.rs'
-      - '**.yml'
+      - '**.in'
       - '**.l'
+      - '**.py'
       - '**.rl'
+      - '**.rs'
+      - '**.sh'
+      - '**.yml'
       - '**.yy'
 
 permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
