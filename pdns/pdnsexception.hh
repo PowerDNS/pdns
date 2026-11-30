@@ -33,7 +33,9 @@ public:
   PDNSException(string r) :
     reason(std::move(r)) {};
 
-  string reason; //! Print this to tell the user what went wrong
+  const char* what() { return reason.c_str(); }
+
+  std::string reason; //! Print this to tell the user what went wrong
 };
 
 class TimeoutException : public PDNSException

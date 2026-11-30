@@ -720,8 +720,8 @@ void CommunicatorClass::suck(const ZoneName& domain, const ComboAddress& remote,
         laddr = ComboAddress(localaddr[0]);
         g_log << Logger::Info << logPrefix << "xfr source set to " << localaddr[0] << endl;
       }
-      catch (std::exception& e) {
-        g_log << Logger::Error << logPrefix << "failed to set xfr source '" << localaddr[0] << "': " << e.what() << endl;
+      catch (PDNSException& exc) {
+        g_log << Logger::Error << logPrefix << "failed to set xfr source '" << localaddr[0] << "': " << exc.what() << endl;
         return;
       }
     }
@@ -1218,8 +1218,8 @@ void CommunicatorClass::secondaryRefresh(PacketHandler* P)
           dni.localaddr = ComboAddress(localaddr[0]);
           g_log << Logger::Info << "Freshness check source (AXFR-SOURCE) for domain '" << di.zone << "' set to " << localaddr[0] << endl;
         }
-        catch (std::exception& e) {
-          g_log << Logger::Error << "Failed to load freshness check source '" << localaddr[0] << "' for '" << di.zone << "': " << e.what() << endl;
+        catch (PDNSException& exc) {
+          g_log << Logger::Error << "Failed to load freshness check source '" << localaddr[0] << "' for '" << di.zone << "': " << exc.what() << endl;
           return;
         }
       }
