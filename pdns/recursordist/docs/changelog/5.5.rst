@@ -4,6 +4,59 @@ Changelogs for 5.5.X
 Before upgrading, it is advised to read the :doc:`../upgrade`.
 
 .. changelog::
+  :version: 5.5.0-rc1
+  :released: 1st of December 2026
+
+  .. change::
+    :tags: Improvements
+    :pullreq: 18308
+
+    Harden NSEC bitmaps (NSEC, NSEC3, CSYNC) parsing.
+
+  .. change::
+    :tags: Improvements
+    :pullreq: 18313
+
+    Fix Opportunistic DoT marking server as "bad" after an error answer (Babak Farrokhi).
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18325
+
+    Fix validation of cached DS denial in insecure zone.
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18328
+
+    An answer with only RRSIG records is not a positive answer.
+
+  .. change::
+    :tags: Improvements
+    :pullreq: 18335
+
+    We no longer use `protobuf-dev`/`libprotobuf-dev`, remove it.
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18348,18350
+    :tickets: 18344
+
+    Sysconf call might return -1.
+
+  .. change::
+    :tags: Improvements
+    :pullreq: 18351
+
+    Compute delay using integer arithmetic instead of floating point.
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18401
+
+    Correctly handle invalid input in <incl> state.
+
+.. changelog::
   :version: 5.5.0-beta1
   :released: 11th of November 2026
 
