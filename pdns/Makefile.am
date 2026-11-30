@@ -553,6 +553,7 @@ endif
 sdig_SOURCES = \
 	base32.cc \
 	base64.cc base64.hh \
+	credentials.cc credentials.hh \
 	dns.cc \
 	dnslabeltext.cc \
 	dnsname.cc dnsname.hh \
