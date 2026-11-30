@@ -4,13 +4,17 @@ on:
     paths:
       - '**.c'
       - '**.cc'
+      - '**.cpp'
       - '**.h'
       - '**.hh'
-      - '**.py'
-      - '**.rs'
-      - '**.yml'
+      - '**.hpp'
+      - '**.in'
       - '**.l'
+      - '**.py'
       - '**.rl'
+      - '**.rs'
+      - '**.sh'
+      - '**.yml'
       - '**.yy'
 
 permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions

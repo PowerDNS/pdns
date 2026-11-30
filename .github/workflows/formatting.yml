@@ -6,15 +6,19 @@ on:
     paths:
       - '**.c'
       - '**.cc'
+      - '**.cpp'
       - '**.h'
       - '**.hh'
+      - '**.hpp'
       - '**/Makefile.am'
   pull_request:
     paths:
       - '**.c'
       - '**.cc'
+      - '**.cpp'
       - '**.h'
       - '**.hh'
+      - '**.hpp'
       - '**/Makefile.am'
 
 permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
