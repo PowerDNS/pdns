@@ -27,7 +27,7 @@ def create_argument_parser():
         "--base-directory",
         type=str,
         required=True,
-        help="Path to the root of the source (could be pdns/dnsdistdist, pdns/recursordist or the root of the repository for the auth)",
+        help="Path to the root of the repository",
     )
     parser.add_argument(
         "--output-yaml-file",
@@ -54,6 +54,7 @@ def main():
         print("No diagnostics or warnings produced by clang-tidy")
         return 0
 
+    basedir = Path(args.base_directory)
     fixes = fixes["Diagnostics"]
     issues = {}
 
@@ -72,6 +73,10 @@ def main():
 
         full_filename = filename
         full_filename = Path(full_filename)
+        if full_filename.is_absolute() and not full_filename.is_relative_to(basedir):
+            print(f"Skipping {full_filename} not relative to the base directory ({basedir})")
+            continue
+
         full_filename = full_filename.as_posix() if full_filename.is_absolute() else os.path.join(directory, filename)
 
         try:
@@ -83,10 +88,10 @@ def main():
             continue
 
         line = helpers.get_line_from_offset(file_contents, offset)
-        rel_filename = Path(full_filename).resolve().relative_to(args.base_directory)
+        rel_filename = Path(full_filename).resolve().relative_to(basedir)
 
         diagnostic["FileLine"] = line
-        diagnostic["FilePath"] = rel_filename
+        diagnostic["FilePath"] = str(rel_filename)
 
         if not name in issues:
             issues[name] = []

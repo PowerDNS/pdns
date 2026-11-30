@@ -48,6 +48,12 @@ def create_argument_parser():
         help="Path to where the clang-tidy fixes YAML file will be written",
     )
     parser.add_argument(
+        "--base-directory",
+        type=str,
+        required=True,
+        help="Path to the root of the repository",
+    )
+    parser.add_argument(
         "--workers",
         type=int,
         required=False,
@@ -105,10 +111,14 @@ def main():
     clang_tidy_helpers.start_workers(max_tasks, clang_tidy_helpers.run_tidy, (task_queue, lock, args.timeout, failed_files))
 
     tmpdir = tempfile.mkdtemp()
+    basedir = Path(args.base_directory)
 
     common_clang_tidy_args = [f"--config-file={args.config_file}", "-p", f"{args.database}"]
     for source in compdb:
         source_path = Path(source)
+        if not source_path.is_relative_to(basedir):
+            print(f"Skipping {source_path} not relative to the base directory")
+            continue
         if source_path.name.startswith(("test-", "fuzz_")):
             print(f"Skipping {source_path}")
             continue

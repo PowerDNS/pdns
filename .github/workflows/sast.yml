@@ -91,7 +91,7 @@ jobs:
 
     - name: Run SAST scanner for auth
       if: matrix.product == 'auth'
-      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database . --export-fixes $REPO_HOME/sast-auth-clang-fixes.yml
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database . --export-fixes $REPO_HOME/sast-auth-clang-fixes.yml --base-directory $REPO_HOME
 
     - name: Generate SAST reports for auth
       if: matrix.product == 'auth'
