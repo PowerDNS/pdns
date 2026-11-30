@@ -368,7 +368,7 @@ static const std::string bindEscapeContent(const std::string& content)
   std::array<char, 5> ebuf{};
   for (char letter : content) {
     // any non-printables or brackets
-    if (letter < ' ' || letter == '(' || letter == ')' || letter >= '\x7f') {
+    if (static_cast<unsigned char>(letter) < ' ' || letter == '(' || letter == ')' || static_cast<unsigned char>(letter) >= '\x7f') {
       snprintf(ebuf.data(), ebuf.size(), "\\%03u", static_cast<unsigned char>(letter));
       ret += ebuf.data();
     }
@@ -376,6 +376,29 @@ static const std::string bindEscapeContent(const std::string& content)
       ret += letter;
     }
   }
+  return ret;
+}
+
+// Undo the work of bindEscapeContent() above. Note that, depending how the
+// zone files have been created, record contents may not have been processed by
+// bindEscapeContent(); therefore, try to be as unintrusive as possible and
+// only undo \DDD style escaping.
+static std::string bindUnescapeContent(const std::string& content)
+{
+  std::string ret;
+  auto len = content.length();
+
+  ret.reserve(len);
+  for (size_t pos = 0; pos < len; ++pos) {
+    auto chr = content.at(pos);
+    if (chr == '\\' && pos + 3 < len && isdigit(static_cast<unsigned char>(content.at(pos + 1))) != 0 && isdigit(static_cast<unsigned char>(content.at(pos + 2))) != 0 && isdigit(static_cast<unsigned char>(content.at(pos + 3))) != 0) {
+      // NOLINTNEXTLINE(readability-math-missing-parentheses): whoever has designed that warning has obviously failed their algebra class and should stay out of computer science
+      chr = static_cast<char>(100 * (content.at(pos + 1) - '0') + 10 * (content.at(pos + 2) - '0') + (content.at(pos + 3) - '0'));
+      pos += 3;
+    }
+    ret.append(1, chr);
+  }
+
   return ret;
 }
 
@@ -1383,7 +1406,7 @@ bool Bind2Backend::handle::get_normal(DNSResourceRecord& r)
   const DNSName& domainName(domain);
   r.qname = qname.empty() ? domainName : (qname + domainName);
   r.domain_id = id;
-  r.content = (d_iter)->content;
+  r.content = bindUnescapeContent((d_iter)->content);
   //  r.domain_id=(d_iter)->domain_id;
   r.qtype = (d_iter)->qtype;
   r.ttl = (d_iter)->ttl;
@@ -1428,7 +1451,7 @@ bool Bind2Backend::handle::get_list(DNSResourceRecord& r)
     const DNSName& domainName(domain);
     r.qname = d_qname_iter->qname.empty() ? domainName : (d_qname_iter->qname + domainName);
     r.domain_id = id;
-    r.content = (d_qname_iter)->content;
+    r.content = bindUnescapeContent((d_qname_iter)->content);
     r.qtype = (d_qname_iter)->qtype;
     r.ttl = (d_qname_iter)->ttl;
     r.auth = d_qname_iter->auth;
@@ -1613,7 +1636,7 @@ bool Bind2Backend::searchRecords(const string& pattern, size_t maxResults, vecto
           DNSResourceRecord r;
           r.qname = std::move(name);
           r.domain_id = i.d_id;
-          r.content = ri->content;
+          r.content = bindUnescapeContent(ri->content);
           r.qtype = ri->qtype;
           r.ttl = ri->ttl;
           r.auth = ri->auth;
