@@ -942,6 +942,7 @@ if get_option('unit-tests')
       src_dir / 'test-tsig.cc',
       src_dir / 'test-ueberbackend_cc.cc',
       src_dir / 'test-webserver_cc.cc',
+      src_dir / 'test-yahttp.cc',
       src_dir / 'test-zonemd_cc.cc',
       src_dir / 'test-zoneparser_tng_cc.cc',
       src_dir / 'zoneparser-tng.hh',
