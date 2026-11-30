@@ -31,6 +31,8 @@ const bool TCPIOHandler::s_disableConnectForUnitTests = false;
 
 #ifdef HAVE_LIBSODIUM
 #include <sodium.h>
+#else
+#include "credentials.hh"
 #endif /* HAVE_LIBSODIUM */
 
 #if defined(SSL_MODE_ASYNC) && defined(MOCK_SSL_ASYNC)
