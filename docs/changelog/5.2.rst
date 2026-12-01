@@ -2,10 +2,48 @@ Changelogs for 5.2.x
 ====================
 
 .. changelog::
-  :version: 5.2.0-alpha1
-  :released: 27th of November 2026
+  :version: 5.2.0-alpha2
+  :released: 2nd of December 2026
 
-  This is release 5.2.0-alpha1 of the Authoritative Server.
+  This is release 5.2.0-alpha2 of the Authoritative Server.
+  It provides many small new features and improvements, as well as the
+  usual truckload of bug fixes.
+
+  Please review the :doc:`Upgrade Notes <../upgrading>` before upgrading from versions < 5.2.x.
+
+  While 5.2.0-alpha1 was never officially released, builds were available for a while.
+  For that reason, this changelog keeps changes for alpha1 and alpha2 separate.
+
+  .. change::
+    :tags:
+    :pullreq: 18396
+
+    auth: undo record content escaping when reading them back
+
+  .. change::
+    :tags:
+    :pullreq: 18395
+
+    Fix yahttp regression
+
+  .. change::
+    :tags:
+    :pullreq: 18397
+
+    sdig build fix
+
+  .. change::
+    :tags:
+    :pullreq: 18386
+
+    auth: fix embarrassing regression in bind parser
+
+
+.. changelog::
+  :version: 5.2.0-alpha1
+  :released: never
+
+  This is the changelog for version 5.2.0-alpha1 of the Authoritative Server, which was never officially released.
   It provides many small new features and improvements, as well as the
   usual truckload of bug fixes.
 
