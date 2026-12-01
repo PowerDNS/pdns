@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""
+example usage and output:
+
+$ ./alpine-secpoll-check ../../alpine/aports/ ../docs/secpoll.zone
+auth-5.0.10: 1 OK
+recursor-5.4.8: 1 OK
+dnsdist-2.0.12: 1 OK
+"""
+
+
+import os
+import subprocess
+import sys
+
+
+def usage(argv):
+    print(f"Usage: alpine-secpoll-check APORTSDIR SECPOLLFILE")
+    return 1
+
+
+def get_secpoll(secpollfile):
+    secpoll = dict()
+    for line in open(secpollfile):
+        if 'TXT' not in line:
+            continue
+
+        prod_version = line.split()[0].rsplit('.', 1)[0]
+        status = line.split('"')[1]
+
+        secpoll[prod_version] = status
+
+    return secpoll
+
+
+secpoll_aport_map = dict(
+    auth="pdns",
+    recursor="pdns-recursor",
+    dnsdist="dnsdist"
+)
+
+
+def main(argv):
+    if len(argv) != 3:
+        return usage(argv)
+
+    aportsdir = argv[1]
+    secpollfile = argv[2]
+
+    secpoll = get_secpoll(secpollfile)
+
+    for secprod, aprod in secpoll_aport_map.items():
+        apkbuild = os.path.join(aportsdir, 'community', aprod, 'APKBUILD')
+        aportversion = subprocess.run(
+            f"/usr/bin/env bash -c '( . {apkbuild} && echo $pkgver )'",
+            shell=True,
+            capture_output=True).stdout.strip().decode('ascii')
+
+        prod_version = f"{secprod}-{aportversion}"
+
+        print(f"{prod_version}: {secpoll[prod_version]}")
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
