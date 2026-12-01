@@ -1,8 +1,13 @@
-name: "SAST"
+name: "SAST scan"
 
 on:
+  schedule:
+    - cron: '0 0 * * *'
   push:
-  pull_request:
+    tags:
+    - 'auth-*'
+    - 'dnsdist-*'
+    - 'rec-*'
 
 permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
   contents: read
