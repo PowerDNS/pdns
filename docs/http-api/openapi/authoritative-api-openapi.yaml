@@ -1157,7 +1157,7 @@ components:
       title: Zone
       description: This represents an authoritative DNS Zone.
       allOf:
-        - $ref: "#/components/schemas/ZonesWithoutRRSets"
+        - $ref: "#/components/schemas/ZoneWithoutRRSets"
         - type: object
           additionalProperties: false
           properties:
