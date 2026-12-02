@@ -77,12 +77,6 @@ struct CookieEntry
     return d_support;
   }
 
-  void setSupport(Support support, time_t now) const // modifying mutable field
-  {
-    d_lastused = now;
-    d_support = support;
-  }
-
   bool supported() const
   {
     return d_support == Support::Supported;
@@ -91,7 +85,7 @@ struct CookieEntry
   ComboAddress d_address;
   mutable pdns::AddressAndInterface d_localaddress; // The address we were bound to, see RFC 9018
   mutable EDNSCookiesOpt d_cookie; // Contains both client and server cookie
-  mutable time_t d_lastused{};
+  time_t d_lastused{};
   mutable Support d_support{Support::Unsupported};
 };
 
@@ -100,6 +94,21 @@ class CookieStore : public multi_index_container<CookieEntry,
                                                             ordered_non_unique<tag<time_t>, member<CookieEntry, time_t, &CookieEntry::d_lastused>>>>
 {
 public:
+  void setLastUsed(iterator iter, time_t timestamp)
+  {
+    modify(iter, [=](CookieEntry& entry) {
+      entry.d_lastused = timestamp;
+    });
+  }
+
+  void setSupport(iterator iter, CookieEntry::Support support, time_t timestamp)
+  {
+    modify(iter, [=](CookieEntry& entry) {
+      entry.d_support = support;
+      entry.d_lastused = timestamp;
+    });
+  }
+
   void prune(time_t cutoff);
   [[nodiscard]] uint64_t dump(int fileDesc) const;
 };
