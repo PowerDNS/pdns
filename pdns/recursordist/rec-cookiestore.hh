@@ -86,7 +86,7 @@ struct CookieEntry
   mutable pdns::AddressAndInterface d_localaddress; // The address we were bound to, see RFC 9018
   mutable EDNSCookiesOpt d_cookie; // Contains both client and server cookie
   time_t d_lastused{};
-  mutable Support d_support{Support::Unsupported};
+  Support d_support{Support::Unsupported};
 };
 
 class CookieStore : public multi_index_container<CookieEntry,
