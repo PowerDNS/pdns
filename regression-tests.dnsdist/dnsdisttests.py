@@ -1503,6 +1503,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
         connection=None,
         serverName=None,
         passExceptions=False,
+        delayedFin=False,
     ):
 
         if response:
@@ -1520,6 +1521,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
                 verify=caFile,
                 server_hostname=serverName,
                 rawQuery=rawQuery,
+                delayedFin=delayedFin,
             )
         except doqclient.StreamResetError as e:
             if passExceptions:
