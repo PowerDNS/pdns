@@ -115,8 +115,8 @@ jobs:
 
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
-      if: ${{ vars.DISABLE_CODEQL == '' }}
       uses: github/codeql-action/init@v4
+      if: ${{ vars.DISABLE_CODEQL == '' }}
       with:
         languages: ${{ matrix.language }}
         build-mode: manual
