@@ -14,6 +14,7 @@ from pathlib import Path
 
 import helpers
 
+
 def create_argument_parser():
     """Create command-line argument parser."""
     parser = argparse.ArgumentParser(description="Convert clang-tidy output to Github Actions")
@@ -115,6 +116,7 @@ def main():
         yaml.dump(fixes, yaml_fp)
 
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

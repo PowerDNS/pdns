@@ -43,6 +43,7 @@ import queue as queue
 
 import clang_tidy_helpers
 
+
 def main():
     parser = argparse.ArgumentParser(
         description="Run clang-tidy against changed files, and output diagnostics only for modified lines."
@@ -150,7 +151,9 @@ def main():
     # List of files with a non-zero return code.
     failed_files = []
     # Run a pool of clang-tidy workers.
-    clang_tidy_helpers.start_workers(max_task_count, clang_tidy_helpers.run_tidy, (task_queue, lock, args.timeout, failed_files))
+    clang_tidy_helpers.start_workers(
+        max_task_count, clang_tidy_helpers.run_tidy, (task_queue, lock, args.timeout, failed_files)
+    )
 
     # Form the common args list.
     common_clang_tidy_args = []

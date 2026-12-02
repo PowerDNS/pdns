@@ -7,6 +7,7 @@ import threading
 import sys
 import yaml
 
+
 def run_tidy(task_queue, lock, timeout, failed_files):
     watchdog = None
     while True:
@@ -51,6 +52,7 @@ def start_workers(max_tasks, tidy_caller, arguments):
         t = threading.Thread(target=tidy_caller, args=arguments)
         t.daemon = True
         t.start()
+
 
 def merge_replacement_files(tmpdir, mergefile):
     """Merge all replacement files in a directory into a single file"""
