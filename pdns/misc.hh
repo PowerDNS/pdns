@@ -79,7 +79,6 @@ namespace pdns
  */
 auto getMessageFromErrno(int errnum) -> std::string;
 
-#if defined(HAVE_LIBCRYPTO)
 namespace OpenSSL
 {
   /**
@@ -97,7 +96,6 @@ namespace OpenSSL
    */
   [[nodiscard]] auto error(const std::string& componentName, const std::string& errorMessage) -> std::runtime_error;
 }
-#endif // HAVE_LIBCRYPTO
 }
 
 string nowTime();
