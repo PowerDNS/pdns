@@ -69,6 +69,7 @@ class DelayedFinDnsClientProtocol(DnsClientProtocol):
         super().__init__(*args, **kwargs)
         self._delayed_fin = True
 
+
 async def async_quic_query(
     configuration: QuicConfiguration,
     host: str,
@@ -100,7 +101,9 @@ class StreamResetError(Exception):
         super().__init__(message)
 
 
-def quic_query(query, host="127.0.0.1", timeout=2, port=853, verify=None, server_hostname=None, rawQuery=False, delayedFin=False):
+def quic_query(
+    query, host="127.0.0.1", timeout=2, port=853, verify=None, server_hostname=None, rawQuery=False, delayedFin=False
+):
     configuration = QuicConfiguration(alpn_protocols=["doq"], is_client=True, server_name=server_hostname)
     if verify:
         configuration.load_verify_locations(verify)

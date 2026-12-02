@@ -1503,7 +1503,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
         connection=None,
         serverName=None,
         passExceptions=False,
-        delayedFin=False
+        delayedFin=False,
     ):
 
         if response:
