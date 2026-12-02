@@ -610,7 +610,7 @@ static void handleReadableStream(DOQFrontend& frontend, ClientState& clientState
                                             &streamBuffer.at(existingLength), 512,
                                             &fin);
 #endif
-    if (received == 0 || received == QUICHE_ERR_DONE) {
+    if (received == QUICHE_ERR_DONE || (received == 0 && !fin)) {
       streamBuffer.resize(existingLength);
       return;
     }

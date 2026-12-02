@@ -16,6 +16,7 @@ class DnsClientProtocol(QuicConnectionProtocol):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._ack_waiter: Any = None
+        self._delayed_fin = False
 
     @staticmethod
     def pack(data):
@@ -27,7 +28,12 @@ class DnsClientProtocol(QuicConnectionProtocol):
     async def query(self, data) -> None:
         # send query and wait for answer
         stream_id = self._quic.get_next_available_stream_id()
-        self._quic.send_stream_data(stream_id, data, end_stream=True)
+        if self._delayed_fin:
+            self._quic.send_stream_data(stream_id, data, end_stream=False)
+            self.transmit()
+            self._quic.send_stream_data(stream_id, [], end_stream=True)
+        else:
+            self._quic.send_stream_data(stream_id, data, end_stream=True)
         waiter = self._loop.create_future()
         self._ack_waiter = waiter
         self.transmit()
@@ -57,6 +63,11 @@ class BogusDnsClientProtocol(DnsClientProtocol):
         data = struct.pack("!H", len(data) * 2) + data
         return data
 
+
+class DelayedFinDnsClientProtocol(DnsClientProtocol):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._delayed_fin = True
 
 async def async_quic_query(
     configuration: QuicConfiguration,
@@ -89,7 +100,7 @@ class StreamResetError(Exception):
         super().__init__(message)
 
 
-def quic_query(query, host="127.0.0.1", timeout=2, port=853, verify=None, server_hostname=None, rawQuery=False):
+def quic_query(query, host="127.0.0.1", timeout=2, port=853, verify=None, server_hostname=None, rawQuery=False, delayedFin=False):
     configuration = QuicConfiguration(alpn_protocols=["doq"], is_client=True, server_name=server_hostname)
     if verify:
         configuration.load_verify_locations(verify)
@@ -101,7 +112,7 @@ def quic_query(query, host="127.0.0.1", timeout=2, port=853, verify=None, server
             port=port,
             data=data,
             timeout=timeout,
-            create_protocol=DnsClientProtocol,
+            create_protocol=DnsClientProtocol if not delayedFin else DelayedFinDnsClientProtocol,
         )
     )
     if isinstance(result, StreamReset):
