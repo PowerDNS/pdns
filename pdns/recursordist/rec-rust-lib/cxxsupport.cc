@@ -31,17 +31,13 @@
 #include "misc.hh"
 #include "cxxsettings.hh"
 #include "cxxsettings-private.hh"
-#include "logger.hh"
 #include "logging.hh"
 #include "rec-lua-conf.hh"
 #include "root-dnssec.hh"
 #include "dnsrecords.hh"
 #include "base64.hh"
-#include "validate-recursor.hh"
-#include "threadname.hh"
 #include "iputils.hh"
 #include "bridge.hh"
-#include "rec-rust-lib/rust/web.rs.h"
 #include "rec-rust-lib/rust/misc.rs.h"
 #include "uuid-utils.hh"
 
@@ -98,6 +94,8 @@ void pdns::settings::rec::oldStyleForwardsFileToBridgeStruct(const std::string& 
       case '^':
         allowNotify = true;
         continue;
+      default:
+        break;
       }
       break;
     }
@@ -147,10 +145,17 @@ static void mergeYamlSubFile(const std::string& configname, Recursorsettings& se
   pdns::rust::settings::rec::merge(settings, data);
 }
 
-static void possiblyConvertACLFile(const string& includeDir, const string& apiDir, const std::string& filename, Logr::log_t log)
+struct ConvertACLFileArgs
 {
-  auto path = includeDir;
-  path.append("/").append(filename).append(".conf");
+  const std::string includeDir;
+  const std::string apiDir;
+  const std::string filename;
+};
+
+static void possiblyConvertACLFile(const ConvertACLFileArgs& args, Logr::log_t log)
+{
+  auto path = args.includeDir;
+  path.append("/").append(args.filename).append(".conf");
   auto file = ifstream(path);
   if (!file.is_open()) {
     // Not an error, file just is not there
@@ -181,14 +186,14 @@ static void possiblyConvertACLFile(const string& includeDir, const string& apiDi
 
   rust::string key = "allow_from";
   rust::string filekey = "allow_from_file";
-  if (filename == "allow-notify-from") {
+  if (args.filename == "allow-notify-from") {
     key = "allow_notify_from";
     filekey = "allow_notify_from_file";
   }
   const auto yaml = pdns::rust::settings::rec::allow_from_to_yaml_string_incoming(key, filekey, result);
 
-  string yamlfilename = apiDir;
-  yamlfilename.append("/").append(filename).append(".yml");
+  string yamlfilename = args.apiDir;
+  yamlfilename.append("/").append(args.filename).append(".yml");
   string tmpfilename = yamlfilename + ".tmp";
   ofstream ofconf(tmpfilename);
   if (!ofconf) {
@@ -307,7 +312,7 @@ void pdns::settings::rec::processAPIDir(const string& includeDirOnCommandLine, p
     "allow-from",
     "allow-notify-from"};
   for (const auto& file : aclFiles) {
-    possiblyConvertACLFile(includeDir, apiDir, file, log);
+    possiblyConvertACLFile(ConvertACLFileArgs{.includeDir = includeDir, .apiDir = apiDir, .filename = file}, log);
     auto path = apiDir;
     path.append("/").append(file).append(".yml");
     mergeYamlSubFile(path, settings, true, log);
@@ -516,6 +521,7 @@ static void processLine(const std::string& arg, FieldMap& map, bool mainFile)
   string::size_type pos = 0;
   bool incremental = false;
 
+  // NOLINTBEGIN(bugprone-assignment-in-if-condition)
   if (arg.find("--") == 0 && (pos = arg.find("+=")) != string::npos) // this is a --port+=25 case
   {
     var = arg.substr(2, pos - 2);
@@ -536,6 +542,7 @@ static void processLine(const std::string& arg, FieldMap& map, bool mainFile)
     var = arg.substr(1);
     val = "";
   }
+  // NOLINTEND(bugprone-assignment-in-if-condition)
   boost::trim(var);
   if (var.empty()) {
     return;

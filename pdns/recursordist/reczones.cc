@@ -28,8 +28,6 @@
 
 #include "reczones-helpers.hh"
 #include "arguments.hh"
-#include "dnsrecords.hh"
-#include "logger.hh"
 #include "syncres.hh"
 #include "zoneparser-tng.hh"
 #include "rec-rust-lib/cxxsettings.hh"
@@ -377,6 +375,8 @@ static void processForwardZonesFile(shared_ptr<SyncRes::domainmap_t>& newMap, sh
         case '^':
           allowNotifyFor = true;
           continue;
+        default:
+          break;
         }
         break;
       }

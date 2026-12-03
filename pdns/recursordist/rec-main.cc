@@ -2010,7 +2010,7 @@ static int initControl(Logr::log_t log, uid_t newuid, int forks)
   if (!::arg()["chroot"].empty()) {
 #ifdef HAVE_SYSTEMD
     char* ns;
-    ns = getenv("NOTIFY_SOCKET");
+    ns = getenv("NOTIFY_SOCKET"); // NOLINT(concurrency-mt-unsafe) on startup only
     if (ns != nullptr) {
       log->info(Logr::Error, "Unable to chroot when running from systemd. Please disable chroot= or set the 'Type' for this service to 'simple'");
       return 1;
