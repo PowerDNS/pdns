@@ -51,7 +51,7 @@ uint64_t CookieStore::dump(int fileDesc) const
             entry.d_localaddress.d_address.isUnspecified() ? "-" : entry.d_localaddress.d_address.toString().c_str(),
             entry.d_support == CookieEntry::Support::Unsupported ? "-" : entry.d_cookie.toDisplayString().c_str(),
             CookieEntry::toString(entry.d_support).c_str(),
-            entry.d_lastused == std::numeric_limits<time_t>::max() ? "Forever" : timestamp(entry.d_lastused, tmp));
+            entry.d_lastset == std::numeric_limits<time_t>::max() ? "Forever" : timestamp(entry.d_lastset, tmp));
   }
   return theCount;
 }

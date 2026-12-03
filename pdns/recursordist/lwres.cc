@@ -66,7 +66,7 @@ uint64_t addCookiesUnsupported(vector<string>::iterator begin, vector<string>::i
       CookieEntry entry;
       entry.d_address = ComboAddress(*begin, 53);
       entry.d_support = CookieEntry::Support::Unsupported;
-      entry.d_lastused = std::numeric_limits<time_t>::max();
+      entry.d_lastset = std::numeric_limits<time_t>::max();
       auto [iter, inserted] = lock->insert(entry);
       if (!inserted) {
         lock->replace(iter, entry);
@@ -541,7 +541,6 @@ static void outgoingCookie(const OptLog& log, const ComboAddress& address, const
       cookieSentOut = found->d_cookie;
       addressToBindTo = found->d_localaddress;
       opts.emplace_back(EDNSOptionCode::COOKIE, cookieSentOut->makeOptString());
-      lock->setLastUsed(found, now.tv_sec);
       VLOG(log, "Sending stored cookie info to " << address.toString() << ": " << found->d_cookie.toDisplayString() << endl);
       break;
     case CookieEntry::Support::Unsupported:
@@ -556,7 +555,7 @@ static void outgoingCookie(const OptLog& log, const ComboAddress& address, const
   entry.d_cookie.makeClientCookie();
   cookieSentOut = entry.d_cookie;
   entry.d_support = CookieEntry::Support::Probing;
-  entry.d_lastused = now.tv_sec;
+  entry.d_lastset = now.tv_sec;
   lock->emplace(entry);
   opts.emplace_back(EDNSOptionCode::COOKIE, cookieSentOut->makeOptString());
   VLOG(log, "Sending new client cookie info to " << address.toString() << ": " << entry.d_cookie.toDisplayString() << endl);
@@ -935,9 +934,16 @@ static LWResult::Result asyncresolve(const OptLog& log, const ComboAddress& addr
           VLOG(log, "No cookie in reply from " << address.toString() << ", cookie state is Unsupported, fine" << endl);
           break;
         case CookieEntry::Support::Supported:
-          // RFC says: ignore replies not containing any cookie info, equivalent to timeout
-          VLOG(log, "No cookie in reply from " << address.toString() << ", cookie state is Supported, dropping packet as if it timed out)" << endl);
-          return LWResult::Result::Timeout;
+          if (!doTCP) {
+            // RFC says: ignore replies not containing any cookie info from sources we know support
+            // cookies, equivalent to timeout. We switch to TCP, assuming it is a spoofing
+            // attempt. It also may be that the auth stopped doing cookies.  We will find out the
+            // new Unsupported state using TCP in that case.
+            VLOG(log, "No cookie in reply from " << address.toString() << ", cookie state is Supported, switching to TCP)" << endl);
+            return LWResult::Result::Spoofed;
+          }
+          VLOG(log, "No cookie in TCP reply from " << address.toString() << ", cookie state is Supported, setting to Unsupported)" << endl);
+          lock->setSupport(found, CookieEntry::Support::Unsupported, now->tv_sec);
           break;
         }
       }
