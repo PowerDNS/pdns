@@ -9,6 +9,7 @@
 #include "dnswriter.hh"
 #include "misc.hh"
 
+// NOLINTBEGIN
 namespace {
 void appendSplit(vector<string>& ret, string& segment, char c)
 {
@@ -475,3 +476,4 @@ int main()
   cerr<<res[0]<<endl;
 }
 #endif
+// NOLINTEND
