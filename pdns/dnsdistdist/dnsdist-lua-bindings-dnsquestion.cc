@@ -185,7 +185,11 @@ void setupLuaBindingsDNSQuestion([[maybe_unused]] LuaContext& luaCtx)
     return EDNSOptionViewsToValues(*ednsOptions);
   });
   luaCtx.registerFunction<dnsheader (DNSQuestion::*)() const>("getHeader", [](const DNSQuestion& dnsQuestion) -> dnsheader {
-    return *(dnsQuestion.getHeader());
+    auto aligned = dnsQuestion.getHeader();
+    // NOLINTNEXTLINE(readability-redundant-parentheses,readability-redundant-smartptr-get)
+    auto copy = *(aligned.get());
+    // NOLINTNEXTLINE(clang-analyzer-core.StackAddressEscape)
+    return copy;
   });
   luaCtx.registerFunction<void (DNSQuestion::*)(dnsheader)>("setHeader", [](DNSQuestion& dnsQuestion, dnsheader newHeader) {
     dnsQuestion.editHeader([&newHeader](dnsheader& header) -> bool {
@@ -328,7 +332,7 @@ void setupLuaBindingsDNSQuestion([[maybe_unused]] LuaContext& luaCtx)
       for (const auto& resp : responses) {
         data.push_back(resp.second);
       }
-      dnsdist::self_answers::generateAnswerFromRDataEntries(dnsQuestion, data, typeForAny ? *typeForAny : std::optional<uint16_t>(), responseConfig);
+      dnsdist::self_answers::generateAnswerFromRDataEntries(dnsQuestion, data, typeForAny, responseConfig);
       return;
     }
   });
@@ -538,7 +542,11 @@ void setupLuaBindingsDNSQuestion([[maybe_unused]] LuaContext& luaCtx)
     return EDNSOptionViewsToValues(*ednsOptions);
   });
   luaCtx.registerFunction<dnsheader (DNSResponse::*)() const>("getHeader", [](const DNSResponse& dnsQuestion) -> dnsheader {
-    return *(dnsQuestion.getHeader());
+    auto aligned = dnsQuestion.getHeader();
+    // NOLINTNEXTLINE(readability-redundant-parentheses,readability-redundant-smartptr-get)
+    auto copy = *(aligned.get());
+    // NOLINTNEXTLINE(clang-analyzer-core.StackAddressEscape)
+    return copy;
   });
   luaCtx.registerFunction<void (DNSResponse::*)(dnsheader)>("setHeader", [](DNSResponse& dnsQuestion, dnsheader newHeader) {
     dnsQuestion.editHeader([&newHeader](dnsheader& header) -> bool {

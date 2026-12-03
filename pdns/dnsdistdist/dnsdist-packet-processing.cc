@@ -398,6 +398,8 @@ void handleResponseSent(DNSName&& qname, const QType& qtype, double latencyUs, c
   case RCode::NoError:
     ++dnsdist::metrics::g_stats.frontendNoError;
     break;
+  default:
+    break;
   }
 
   dnsdist::metrics::doLatencyStats(incomingProtocol, latencyUs);
@@ -441,8 +443,6 @@ bool processResponderPacket(std::shared_ptr<DownstreamState>& dss, PacketBuffer&
 
 static void spoofResponseFromString(DNSQuestion& dnsQuestion, const string& spoofContent, bool raw)
 {
-  string result;
-
   if (raw) {
     dnsdist::ResponseConfig config;
     std::vector<std::string> raws;

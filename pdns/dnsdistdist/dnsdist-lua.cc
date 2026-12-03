@@ -259,7 +259,7 @@ static void parseTLSConfig(TLSConfig& config, const std::string& context, std::o
     }
   }
 
-  if (vars->count("keyLogFile") > 0) {
+  if (vars && vars->count("keyLogFile") > 0) {
 #ifdef HAVE_SSL_CTX_SET_KEYLOG_CALLBACK
     getOptionalValue<std::string>(vars, "keyLogFile", config.d_keyLogFile);
 #else
@@ -3220,7 +3220,7 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
       return;
     }
 
-    auto [success, error] = libssl_load_engine(engineName, defaultString ? std::optional<std::string>(*defaultString) : std::nullopt);
+    auto [success, error] = libssl_load_engine(engineName, defaultString);
     if (!success) {
       g_outputBuffer = "Error while trying to load TLS engine '" + engineName + "': " + error + "\n";
       SLOG(errlog("Error while trying to load TLS engine '%s': %s", engineName, error),
