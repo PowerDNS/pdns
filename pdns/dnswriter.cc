@@ -207,6 +207,14 @@ template <typename Container> void GenericDNSPacketWriter<Container>::xfrText(co
   }
 }
 
+template <typename Container> void GenericDNSPacketWriter<Container>::xfrNonEmptyText(const string& text, bool multi, bool lenField)
+{
+  if (text.empty()) {
+    throw std::runtime_error("non-empty text isn't");
+  }
+  xfrText(text, multi, lenField);
+}
+
 #ifdef HAVE_LUA_RECORDS
 template <typename Container> void GenericDNSPacketWriter<Container>::xfrLua(const string& text)
 {

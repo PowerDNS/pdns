@@ -57,6 +57,7 @@ public:
 
   void xfrName(DNSName& val, bool compress=false);
   void xfrText(string& val, bool multi=false, bool lenField=true);
+  void xfrNonEmptyText(string& val, bool multi=false, bool lenField=true);
 #ifdef HAVE_LUA_RECORDS
   void xfrLua(string& val);
 #endif
@@ -113,6 +114,7 @@ public:
   void xfrType(const uint16_t& val);
   void xfrName(const DNSName& val, bool compress=false);
   void xfrText(const string& val, bool multi=false, bool lenField=true);
+  void xfrNonEmptyText(const string& val, bool multi=false, bool lenField=true);
 #ifdef HAVE_LUA_RECORDS
   void xfrLua(const string& val);
 #endif

@@ -1569,6 +1569,22 @@ $NAME$  1D  IN  SOA ns1.example.org. hostmaster.example.org. (
         )
         self.assertEqual(r.status_code, 422)
         self.assert_in_json_error("missing field at the end of record content ''", r.json())
+        # rrset with ill-formed contents
+        rrset = {
+            "changetype": "replace",
+            "name": "uri." + name,
+            "type": "URI",
+            "ttl": 3600,
+            "records": [{"content": "42 42", "disabled": False}],
+        }
+        payload = {"rrsets": [rrset]}
+        r = self.session.patch(
+            self.url("/api/v1/servers/localhost/zones/" + name),
+            data=json.dumps(payload),
+            headers={"content-type": "application/json"},
+        )
+        self.assertEqual(r.status_code, 422)
+        self.assert_in_json_error("non-empty text isn't", r.json())
 
     def test_zone_rr_update(self):
         name, payload, zone = self.create_zone()
