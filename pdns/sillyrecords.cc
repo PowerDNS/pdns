@@ -19,6 +19,8 @@ const static std::array<unsigned int,10> poweroften = {
   1000000,10000000,100000000,1000000000
 };
 
+static constexpr uint32_t negative_altitude_limit { 100'000 }; // in meters
+
 enum coordtype { LATITUDE, LONGITUDE };
 
 // Skip whitespace.
@@ -49,17 +51,21 @@ skipm(const std::string& content, std::string::size_type& pos)
 
 // Parse an unsigned integer, and skip following whitespace if present.
 static bool
-parsenum(const std::string& content, std::string::size_type& pos, unsigned int& number)
+parsenum(const std::string& content, std::string::size_type& pos, uint32_t& result, const std::string& what, uint32_t limit = std::numeric_limits<uint32_t>::max())
 {
   bool parsed{false};
 
-  number = 0;
+  uint64_t number = 0;
   while (pos < content.length() && std::isdigit(static_cast<unsigned char>(content.at(pos))) != 0) {
     parsed = true;
     number = number * 10 + (content.at(pos) - '0');
+    if (number > limit) {
+      throw MOADNSException("Value of " + what + " in LOC out of range");
+    }
     ++pos;
   }
   skipspace(content, pos);
+  result = static_cast<uint32_t>(number);
   return parsed;
 }
 
@@ -94,26 +100,26 @@ parsefrac(const std::string& content, std::string::size_type& pos, unsigned int 
 // X * 10**Y, cap X and Y at 9, and return 0xXY.
 static uint8_t precsize_aton(const std::string& content, std::string::size_type& pos)
 {
-  unsigned int mval = 0;
-  unsigned int cmval = 0;
-  unsigned int exponent{};
-  unsigned int mantissa{};
+  uint32_t mval = 0;
+  uint32_t cmval = 0;
+  uint32_t exponent{};
+  uint32_t mantissa{};
 
-  if (!parsenum(content, pos, mval)) {
+  if (!parsenum(content, pos, mval, "size or precision", 90'000'000)) {
     throw MOADNSException("Expecting a size or precision in LOC contents");
   }
   parsefrac(content, pos, 2, cmval);
   skipm(content, pos);
 
-  cmval = (mval * 100) + cmval;
+  uint64_t value = (static_cast<uint64_t>(mval) * 100) + cmval;
   // We could compute exponent and mantissa by repeatedly dividing by 10,
   // this array search comes from RFC1876.
   for (exponent = 0; exponent < 9; exponent++) {
-    if (cmval < poweroften.at(exponent+1)) {
+    if (value < poweroften.at(exponent+1)) {
       break;
     }
   }
-  mantissa = cmval / poweroften.at(exponent);
+  mantissa = value / poweroften.at(exponent);
   mantissa = std::min(mantissa, 9U);
 
   return (mantissa << 4) | exponent;
@@ -126,20 +132,17 @@ static uint8_t precsize_aton(const std::string& content, std::string::size_type&
 static uint32_t
 latlon2ul(const std::string& content, std::string::size_type& pos, coordtype& type)
 {
-  unsigned int deg = 0;
-  unsigned int min = 0;
-  unsigned int secs = 0;
-  unsigned int secsfrac = 0;
+  uint32_t deg = 0;
+  uint32_t min = 0;
+  uint32_t secs = 0;
+  uint32_t secsfrac = 0;
 
-  if (!parsenum(content, pos, deg)) {
+  if (!parsenum(content, pos, deg, "degrees", 180)) {
     throw MOADNSException("Expecting a latitude or longitude in LOC contents");
   }
 
-  if (parsenum(content, pos, min)) {
-    if (min >= 60) {
-      throw MOADNSException("Invalid latitude or longitude minutes in LOC contents");
-    }
-    if (parsenum(content, pos, secs)) {
+  if (parsenum(content, pos, min, "minutes", 59)) {
+    if (parsenum(content, pos, secs, "seconds", 60)) {
       parsefrac(content, pos, 3, secsfrac);
       // According to RFC1876, we should reject 60.000, but records with such
       // values appear in the unit tests, and there is probably a reason behind
@@ -264,23 +267,36 @@ LOCRecordContent::LOCRecordContent(const string& content, const string& /* zone 
   }
 
   // Parse optional altitude
+  d_altitude = negative_altitude_limit * 100;
   if (pos < content.length()) {
-    unsigned int altmeters = 0;
+    uint32_t altmeters = 0;
     unsigned int altfrac = 0;
-    int altsign = 1;
+    bool negative{false};
     if (content.at(pos) == '-') {
-      altsign = -1;
+      negative = true;
       ++pos;
     }
     else if (content.at(pos) == '+') {
       ++pos;
     }
-    if (!parsenum(content, pos, altmeters)) {
+    if (!parsenum(content, pos, altmeters, "altitude", std::numeric_limits<uint32_t>::max() / 100)) {
       throw MOADNSException("Expecting altitude in LOC contents");
     }
     parsefrac(content, pos, 2, altfrac);
     skipm(content, pos);
-    d_altitude += altsign * (altmeters * 100 + altfrac);
+    if (negative) {
+      altfrac += altmeters * 100;
+      if (altfrac > negative_altitude_limit * 100) {
+        throw MOADNSException("Value of altitude in LOC out of range");
+      }
+      d_altitude -= altfrac;
+    }
+    else {
+      if (altfrac > std::numeric_limits<uint32_t>::max() - (100 * negative_altitude_limit) - (100 * altmeters)) {
+        throw MOADNSException("Value of altitude in LOC out of range");
+      }
+      d_altitude += (altmeters * 100) + altfrac;
+    }
   }
 
   // Parse optional size and precision
@@ -301,7 +317,7 @@ string LOCRecordContent::getZoneRepresentation(bool /* noDot */) const
   // convert d_version, d_size, d_horiz/vertpre, d_latitude, d_longitude, d_altitude to:
   // 51 59 00.000 N 5 55 00.000 E 4.00m 1.00m 10000.00m 10.00m
 
-  double altitude= static_cast<int32_t>(d_altitude) / 100.0 - 100000;
+  double altitude= (d_altitude / 100.0) - negative_altitude_limit;
 
   double size=0.01*((d_size>>4)&0xf);
   unsigned int count = d_size & 0xf;

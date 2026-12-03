@@ -563,6 +563,16 @@ BOOST_AUTO_TEST_CASE(test_loc_records_in) {
 
   BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "52 22 23.000 N"), MOADNSException);
 
+  // Size out of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "12 22 23.000 N 4 53 32.000 E -2.00m 90000001.00m 10000m 10m"), MOADNSException);
+  // Precision out of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "13 22 23.000 N 4 53 32.000 E -2.00m 0.00m 90000001.00m 10m"), MOADNSException);
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "14 22 23.000 N 4 53 32.000 E -2.00m 0.00m 10000m 90000001.00m"), MOADNSException);
+  // Negative altitude out of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "15 22 23.000 N 4 53 32.000 E -100000.01m 0.00m 10000m 10m"), MOADNSException);
+  // Positive altitude ouf of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "16 22 23.000 N 4 53 32.000 E 90000000.01m 0.00m 10000m 10m"), MOADNSException);
+
   vector<uint8_t> packet;
   DNSPacketWriter writer(packet, DNSName("powerdns.com."), QType::LOC, QClass::IN, 0);
   writer.getHeader()->qr = 1;
