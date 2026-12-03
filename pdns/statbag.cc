@@ -472,5 +472,5 @@ template class StatRing<std::string, CIStringCompare>;
 template class StatRing<SComboAddress>;
 template class StatRing<std::tuple<DNSName, QType> >;
 
-const std::array<const std::string, 1 + StatBag::HistoBucket::Bucket_last> StatBag::s_histo_suffixes{"_0_1", "_1_5", "5_10", "_10_50", "_50_100", "_100_1000", "_above_1000", "_sum", "_count"};
-const std::array<const std::string, 1 + StatBag::HistoBucket::Bucket_last> StatBag::s_histo_prometheus_suffixes{"_bucket{le=1}", "_bucket{le=5}", "_bucket{le=10}", "_bucket{le=50}", "_bucket{le=100}", "_bucket{le=1000}", "_bucket{le=+Inf}", "_sum", "_count"};
+const std::array<const std::string, 1 + StatBag::HistoBucket::Bucket_last> StatBag::s_histo_suffixes{"_0_1", "_1_5", "_5_10", "_10_50", "_50_100", "_100_1000", "_above_1000", "_sum", "_count"};
+const std::array<const std::string, 1 + StatBag::HistoBucket::Bucket_last> StatBag::s_histo_prometheus_suffixes{R"(_bucket{le="1"})", R"(_bucket{le="5"})", R"(_bucket{le="10"})", R"(_bucket{le="50"})", R"(_bucket{le="100"})", R"(_bucket{le="1000"})", R"(_bucket{le="+Inf"})", "_sum", "_count"};
