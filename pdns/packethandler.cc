@@ -391,7 +391,7 @@ void PacketHandler::getBestDNAMESynth(DNSPacket& p, DNSName &target, vector<DNSZ
 
 
 // Return best matching wildcard or next closer name
-bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName &wildcard, vector<DNSZoneRecord>* ret)
+bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName &wildcard, vector<DNSZoneRecord>* ret, [[maybe_unused]] NSECBitmap& emptyLuaTypes)
 {
   ret->clear();
   DNSZoneRecord rr;
@@ -437,6 +437,9 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
                     d_slog->info(Logr::Debug, "Executing Lua", "code", Logging::Loggable(rec->getCode()))));
           try {
             auto recvec=luaSynth(d_slog, rec->getCode(), target, rr, d_sd.qname(), p, rec->d_type, s_LUA);
+            if (recvec.empty()) {
+              emptyLuaTypes.set(rec->d_type);
+            }
             for (const auto& r : recvec) {
               rr.dr.d_type = rec->d_type; // might be CNAME
               rr.dr.setContent(r);
@@ -713,7 +716,7 @@ void PacketHandler::computeNSECbitmap1(NSECBitmap& bitmap)
 
 // Common part to NSEC and NSEC3 to compute the QType bitmap in the NSEC
 // or NSEC3 response, part 2.
-void PacketHandler::computeNSECbitmap2(NSECBitmap& bitmap, const DNSName& name)
+void PacketHandler::computeNSECbitmap2(NSECBitmap& bitmap, const DNSName& name, [[maybe_unused]] const NSECBitmap* emptyLuaTypes)
 {
   DNSZoneRecord rec;
 #ifdef HAVE_LUA_RECORDS
@@ -730,7 +733,11 @@ void PacketHandler::computeNSECbitmap2(NSECBitmap& bitmap, const DNSName& name)
     }
 
     if (rec.dr.d_type == QType::LUA && doLua) {
-      bitmap.set(getRR<LUARecordContent>(rec.dr)->d_type);
+      const auto type = getRR<LUARecordContent>(rec.dr)->d_type;
+      // Other Lua types may still produce records when queried.
+      if (emptyLuaTypes == nullptr || !emptyLuaTypes->isSet(type)) {
+        bitmap.set(type);
+      }
       continue;
     }
 #endif
@@ -754,13 +761,14 @@ void PacketHandler::computeNSECbitmap2(NSECBitmap& bitmap, const DNSName& name)
   }
 }
 
-void PacketHandler::emitNSEC(std::unique_ptr<DNSPacket>& r, const DNSName& name, const DNSName& next, int mode) // NOLINT(readability-identifier-length)
+void PacketHandler::emitNSEC(std::unique_ptr<DNSPacket>& r, const DNSName& name, const DNSName& next, int mode, const LuaNoData* luaNoData) // NOLINT(readability-identifier-length)
 {
+  const auto* emptyLuaTypes = luaNoData != nullptr && name == luaNoData->owner ? &luaNoData->types : nullptr;
   NSECBitmap bitmap;
   if (d_sd.qname() == name) {
     computeNSECbitmap1(bitmap);
   }
-  computeNSECbitmap2(bitmap, name);
+  computeNSECbitmap2(bitmap, name, emptyLuaTypes);
 
   NSECRecordContent nrc;
   nrc.d_next = next;
@@ -770,7 +778,7 @@ void PacketHandler::emitNSEC(std::unique_ptr<DNSPacket>& r, const DNSName& name,
 
   DNSZoneRecord rec;
   rec.dr.d_name = name;
-  rec.dr.d_ttl = d_sd.getNegativeTTL();
+  rec.dr.d_ttl = emptyLuaTypes != nullptr ? 0 : d_sd.getNegativeTTL();
   rec.dr.d_type = QType::NSEC;
   rec.dr.setContent(std::make_shared<NSECRecordContent>(std::move(nrc)));
   rec.dr.d_place = (mode == 5 ) ? DNSResourceRecord::ANSWER: DNSResourceRecord::AUTHORITY;
@@ -781,8 +789,9 @@ void PacketHandler::emitNSEC(std::unique_ptr<DNSPacket>& r, const DNSName& name,
   r->addRecord(std::move(rec));
 }
 
-void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const NSEC3PARAMRecordContent& ns3prc, const DNSName& name, const string& namehash, const string& nexthash, int mode) // NOLINT(readability-identifier-length)
+void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const NSEC3PARAMRecordContent& ns3prc, const DNSName& name, const string& namehash, const string& nexthash, int mode, const LuaNoData* luaNoData) // NOLINT(readability-identifier-length)
 {
+  const auto* emptyLuaTypes = luaNoData != nullptr && name == luaNoData->owner ? &luaNoData->types : nullptr;
   NSECBitmap bitmap;
 
   if (!name.empty()) {
@@ -798,7 +807,7 @@ void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const
         bitmap.set(QType::CDNSKEY);
       }
     }
-    computeNSECbitmap2(bitmap, name);
+    computeNSECbitmap2(bitmap, name, emptyLuaTypes);
   }
 
   NSEC3RecordContent n3rc;
@@ -816,7 +825,7 @@ void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const
 
   DNSZoneRecord rec;
   rec.dr.d_name = DNSName(toBase32Hex(namehash))+d_sd.qname();
-  rec.dr.d_ttl = d_sd.getNegativeTTL();
+  rec.dr.d_ttl = emptyLuaTypes != nullptr ? 0 : d_sd.getNegativeTTL();
   rec.dr.d_type=QType::NSEC3;
   rec.dr.setContent(std::make_shared<NSEC3RecordContent>(std::move(n3rc)));
   rec.dr.d_place = (mode == 5 ) ? DNSResourceRecord::ANSWER: DNSResourceRecord::AUTHORITY;
@@ -836,16 +845,16 @@ void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const
    mode 5 = Direct NSEC request
    mode 6 = Authenticated DNSSEC bootstrapping (RFC 9615)
 */
-void PacketHandler::addNSECX(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode)
+void PacketHandler::addNSECX(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode, const LuaNoData* luaNoData)
 {
   NSEC3PARAMRecordContent ns3rc;
   bool narrow = false;
   if(d_dk.getNSEC3PARAM(d_sd.zonename, &ns3rc, &narrow))  {
     if (mode != 5) // no direct NSEC3 queries, rfc5155 7.2.8
-      addNSEC3(p, r, target, wildcard, ns3rc, narrow, mode);
+      addNSEC3(p, r, target, wildcard, ns3rc, narrow, mode, luaNoData);
   }
   else {
-    addNSEC(p, r, target, wildcard, mode);
+    addNSEC(p, r, target, wildcard, mode, luaNoData);
   }
 }
 
@@ -874,7 +883,7 @@ bool PacketHandler::getNSEC3Hashes(bool narrow, const std::string& hashed, bool 
   return ret;
 }
 
-void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, const NSEC3PARAMRecordContent& ns3rc, bool narrow, int mode)
+void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, const NSEC3PARAMRecordContent& ns3rc, bool narrow, int mode, const LuaNoData* luaNoData)
 {
   DLOG(SLOG(g_log<<"addNSEC3() mode="<<mode<<" auth="<<d_sd.qname()<<" target="<<target<<" wildcard="<<wildcard<<endl,
             d_slog->info(Logr::Debug, "addNSEC3()", "mode", Logging::Loggable(mode), "auth", Logging::Loggable(d_sd.qname()), "target", Logging::Loggable(target), "wildcard", Logging::Loggable(wildcard))));
@@ -947,7 +956,7 @@ void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const 
     if (!after.empty()) {
       DLOG(SLOG(g_log<<"Done calling for matching, hashed: '"<<toBase32Hex(hashed)<<"' before='"<<toBase32Hex(before)<<"', after='"<<toBase32Hex(after)<<"'"<<endl,
                 d_slog->info(Logr::Debug, "Done calling for matching", "hash", Logging::Loggable(toBase32Hex(hashed)), "before", Logging::Loggable(toBase32Hex(before)), "after", Logging::Loggable(toBase32Hex(after)))));
-      emitNSEC3(p, r, ns3rc, unhashed, before, after, mode);
+      emitNSEC3(p, r, ns3rc, unhashed, before, after, mode, luaNoData);
     }
   }
 
@@ -966,7 +975,7 @@ void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const 
     getNSEC3Hashes(narrow, hashed, true, unhashed, before, after);
     DLOG(SLOG(g_log<<"Done calling for covering, hashed: '"<<toBase32Hex(hashed)<<"' before='"<<toBase32Hex(before)<<"', after='"<<toBase32Hex(after)<<"'"<<endl,
               d_slog->info(Logr::Debug, "Done calling for covering", "hash", Logging::Loggable(toBase32Hex(hashed)), "before", Logging::Loggable(toBase32Hex(before)), "after", Logging::Loggable(toBase32Hex(after)))));
-    emitNSEC3(p, r, ns3rc, unhashed, before, after, mode);
+    emitNSEC3(p, r, ns3rc, unhashed, before, after, mode, luaNoData);
   }
 
   // wildcard denial
@@ -980,11 +989,11 @@ void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const 
     getNSEC3Hashes(narrow, hashed, (mode != 2), unhashed, before, after);
     DLOG(SLOG(g_log<<"Done calling for '*', hashed: '"<<toBase32Hex(hashed)<<"' before='"<<toBase32Hex(before)<<"', after='"<<toBase32Hex(after)<<"'"<<endl,
               d_slog->info(Logr::Debug, "Done calling for '*'", "hash", Logging::Loggable(toBase32Hex(hashed)), "before", Logging::Loggable(toBase32Hex(before)), "after", Logging::Loggable(toBase32Hex(after)))));
-    emitNSEC3(p, r, ns3rc, unhashed, before, after, mode);
+    emitNSEC3(p, r, ns3rc, unhashed, before, after, mode, luaNoData);
   }
 }
 
-void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode)
+void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode, const LuaNoData* luaNoData)
 {
   DLOG(SLOG(g_log<<"addNSEC() mode="<<mode<<" auth="<<d_sd.qname()<<" target="<<target<<" wildcard="<<wildcard<<endl,
             d_slog->info(Logr::Debug, "addNSEC()", "mode", Logging::Loggable(mode), "auth", Logging::Loggable(d_sd.qname()), "target", Logging::Loggable(target), "wildcard", Logging::Loggable(wildcard))));
@@ -1011,7 +1020,7 @@ void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, c
   DNSName before,after;
   d_sd.db->getBeforeAndAfterNames(d_sd.domain_id, d_sd.zonename, target, before, after);
   if (mode != 5 || before == target)
-    emitNSEC(r, before, after, mode);
+    emitNSEC(r, before, after, mode, luaNoData);
 
   if (mode == 2 || mode == 4) {
     // wildcard NO-DATA or wildcard denial
@@ -1022,7 +1031,7 @@ void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, c
       closest.prependRawLabel("*");
     }
     d_sd.db->getBeforeAndAfterNames(d_sd.domain_id, d_sd.zonename, closest, before, after);
-    emitNSEC(r, before, after, mode);
+    emitNSEC(r, before, after, mode, luaNoData);
   }
   return;
 }
@@ -1304,15 +1313,21 @@ void PacketHandler::makeNXDomain(DNSPacket& p, std::unique_ptr<DNSPacket>& r, co
   r->setRcode(RCode::NXDomain);
 }
 
-void PacketHandler::makeNOError(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode)
+void PacketHandler::makeNOError(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode, const NSECBitmap& emptyLuaTypes)
 {
+  const bool luaDependent = emptyLuaTypes.count() != 0;
   DNSZoneRecord rr;
   rr=makeEditedDNSZRFromSOAData(d_dk, d_sd, DNSResourceRecord::AUTHORITY, d_slog);
-  rr.dr.d_ttl=d_sd.getNegativeTTL();
+  // An empty Lua result may depend on the client or change on the next query.
+  rr.dr.d_ttl = luaDependent ? 0 : d_sd.getNegativeTTL();
+  if (luaDependent) {
+    rr.scopeMask = p.getRealRemote().getBits();
+  }
   r->addRecord(std::move(rr));
 
   if(d_dnssec) {
-    addNSECX(p, r, target, wildcard, mode);
+    const LuaNoData luaNoData{mode == 2 ? wildcard : target, emptyLuaTypes};
+    addNSECX(p, r, target, wildcard, mode, luaDependent ? &luaNoData : nullptr);
   }
 
   S.inc("noerror-packets");
@@ -1472,36 +1487,37 @@ bool PacketHandler::tryDNAME(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSNam
   }
   return false;
 }
-bool PacketHandler::tryWildcard(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target, DNSName &wildcard, bool& retargeted, bool& nodata)
+bool PacketHandler::tryWildcard(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target, DNSName &wildcard, bool& retargeted, bool& noCache)
 {
-  retargeted = nodata = false;
-  DNSName bestmatch;
+  retargeted = false;
 
   vector<DNSZoneRecord> rrset;
-  if(!getBestWildcard(p, target, wildcard, &rrset))
+  NSECBitmap emptyLuaTypes;
+  if(!getBestWildcard(p, target, wildcard, &rrset, emptyLuaTypes))
     return false;
 
   if(rrset.empty()) {
     DLOG(SLOG(g_log<<"Wildcard matched something, but not of the correct type"<<endl,
               d_slog->info(Logr::Debug, "Wildcard matched something, but not of the correct type")));
-    nodata=true;
+    noCache = noCache || emptyLuaTypes.count() != 0;
+    makeNOError(p, r, target, wildcard, 2, emptyLuaTypes);
+    return true;
   }
-  else {
-    bestmatch = target;
-    for(auto& rr: rrset) {
-      rr.wildcardname = rr.dr.d_name;
-      rr.dr.d_name = bestmatch;
 
-      if(rr.dr.d_type == QType::CNAME)  {
-        retargeted=true;
-        target=getRR<CNAMERecordContent>(rr.dr)->getTarget();
-      }
+  const DNSName bestmatch = target;
+  for(auto& rr: rrset) {
+    rr.wildcardname = rr.dr.d_name;
+    rr.dr.d_name = bestmatch;
 
-      rr.dr.d_place=DNSResourceRecord::ANSWER;
-      r->addRecord(std::move(rr));
+    if(rr.dr.d_type == QType::CNAME)  {
+      retargeted=true;
+      target=getRR<CNAMERecordContent>(rr.dr)->getTarget();
     }
+
+    rr.dr.d_place=DNSResourceRecord::ANSWER;
+    r->addRecord(std::move(rr));
   }
-  if(d_dnssec && !nodata) {
+  if(d_dnssec) {
     addNSECX(p, r, bestmatch, wildcard, 3);
   }
 
@@ -1878,6 +1894,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
   // see what we get..
   B.lookup(QType(QType::ANY), state.target, d_sd.domain_id, &pkt);
   vector<DNSZoneRecord> rrset;
+  NSECBitmap emptyLuaTypes;
   DNSName haveAlias;
   uint8_t aliasScopeMask = 0;
   bool weDone{false};
@@ -1898,7 +1915,10 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
         state.noCache=true;
         try {
           auto recvec=luaSynth(d_slog, rec->getCode(), state.target, zrr, d_sd.qname(), pkt, rec->d_type, s_LUA);
-          if(!recvec.empty()) {
+          if (recvec.empty()) {
+            emptyLuaTypes.set(rec->d_type);
+          }
+          else {
             for (const auto& r_it : recvec) {
               zrr.dr.d_type = rec->d_type; // might be CNAME
               zrr.dr.setContent(r_it);
@@ -2033,18 +2053,13 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
     DLOG(SLOG(g_log<<Logger::Warning<<"Found nothing in the by-name ANY, but let's try wildcards.."<<endl,
               d_slog->info(Logr::Warning, "Found nothing in the by-name ANY, trying wildcards")));
     bool wereRetargeted{false};
-    bool nodata{false};
     DNSName wildcard;
-    if(tryWildcard(pkt, state.r, state.target, wildcard, wereRetargeted, nodata)) {
+    if(tryWildcard(pkt, state.r, state.target, wildcard, wereRetargeted, state.noCache)) {
       if(wereRetargeted) {
         if (!retargeted) {
           state.r->qdomainwild=std::move(wildcard);
         }
         state.retargeted = true;
-        return true;
-      }
-      if(nodata) {
-        makeNOError(pkt, state.r, state.target, wildcard, 2);
       }
 
       return true;
@@ -2107,7 +2122,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
       }
     }
     else {
-      makeNOError(pkt, state.r, state.target, DNSName(), 0);
+      makeNOError(pkt, state.r, state.target, DNSName(), 0, emptyLuaTypes);
     }
 
     return true;
@@ -2133,7 +2148,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
   else {
     DLOG(SLOG(g_log<<"Have some data, but not the right data"<<endl,
               d_slog->info(Logr::Debug, "Have some data, but not the right data")));
-    makeNOError(pkt, state.r, state.target, DNSName(), 0);
+    makeNOError(pkt, state.r, state.target, DNSName(), 0, emptyLuaTypes);
   }
   return true;
 }
