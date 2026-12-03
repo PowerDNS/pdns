@@ -57,6 +57,7 @@ extern time_t g_luaHealthChecksInterval;
 extern time_t g_luaHealthChecksExpireDelay;
 extern time_t g_luaConsistentHashesExpireDelay;
 extern time_t g_luaConsistentHashesCleanupInterval;
+std::string luaHealthChecksPrometheus(); // Implemented in lua-record.cc.
 #endif // HAVE_LUA_RECORDS
 extern bool g_views;
 extern std::vector<std::unique_ptr<RemoteLogger>> g_remote_loggers;

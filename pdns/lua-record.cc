@@ -135,6 +135,7 @@ public:
   int isUp(Logr::log_t slog, const ComboAddress& remote, const std::string& url, const opts_t& opts);
   //NOLINTNEXTLINE(readability-identifier-length)
   int isUp(const CheckDesc& cd);
+  std::string prometheusStatus();
 
 private:
   void checkURL(const CheckDesc& cd, const bool status, const bool first) // NOLINT(readability-identifier-length)
@@ -448,7 +449,70 @@ IsUpOracle::~IsUpOracle()
   }
 }
 
+static std::string prometheusEscapeLabel(const std::string& value)
+{
+  std::string ret;
+  ret.reserve(value.size());
+  for (char chr : value) {
+    if (chr == '\\' || chr == '"') {
+      ret += '\\';
+      ret += chr;
+    }
+    else if (chr == '\n') {
+      ret += "\\n";
+    }
+    else {
+      ret += chr;
+    }
+  }
+  return ret;
+}
+
+std::string IsUpOracle::prometheusStatus()
+{
+  // Checks differing only by options share a label set; report DOWN if any of them is down.
+  std::map<std::string, bool> merged;
+  {
+    auto statuses = d_statuses.read_lock();
+    for (const auto& [desc, state] : *statuses) {
+      if (state->first) {
+        continue;
+      }
+      // Each type carries only the labels its function takes.
+      std::string labels;
+      if (desc.url.empty()) {
+        labels = R"(type="tcp",address=")" + prometheusEscapeLabel(desc.rem.toString()) + R"(",port=")" + std::to_string(desc.rem.getPort()) + '"';
+      }
+      else if (desc.rem.sin4.sin_family == AF_UNSPEC) { // ifurlextup() checks carry no address
+        labels = R"(type="exturl",url=")" + prometheusEscapeLabel(desc.url) + '"';
+      }
+      else {
+        labels = R"(type="http",address=")" + prometheusEscapeLabel(desc.rem.toString()) + R"(",url=")" + prometheusEscapeLabel(desc.url) + '"';
+      }
+      bool status = state->status;
+      auto [iter, inserted] = merged.emplace(std::move(labels), status);
+      if (!inserted) {
+        iter->second = iter->second && status;
+      }
+    }
+  }
+
+  std::ostringstream output;
+  output << "# HELP pdns_auth_lua_health_check_status Status of Lua record health check targets (1=UP, 0=DOWN)\n";
+  output << "# TYPE pdns_auth_lua_health_check_status gauge\n";
+  for (const auto& [labels, status] : merged) {
+    output << "pdns_auth_lua_health_check_status{" << labels << "} " << (status ? 1 : 0) << "\n";
+  }
+  return output.str();
+}
+
 IsUpOracle g_up;
+
+std::string luaHealthChecksPrometheus()
+{
+  return g_up.prometheusStatus();
+}
+
 namespace {
 template<typename T, typename C>
 bool doCompare(const T& var, const std::string& res, const C& cmp)

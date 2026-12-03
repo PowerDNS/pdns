@@ -8,6 +8,7 @@ import dns.message
 import os
 import time
 import clientsubnetoption
+import requests
 
 from authtests import AuthTest
 
@@ -1603,6 +1604,75 @@ logging-structured
 
         res = self.sendUDPQuery(query)
         self.assertRcodeEqual(res, dns.rcode.SERVFAIL)
+
+class TestLuaRecordsMetrics(BaseLuaTest):
+    _config_template = """
+geoip-database-files=../modules/geoipbackend/regression-tests/GeoLiteCity.mmdb
+edns-subnet-processing=yes
+launch={backend} geoip
+any-to-tcp=no
+enable-lua-records
+lua-records-insert-whitespace=yes
+lua-health-checks-interval=1
+logging-structured
+webserver=yes
+webserver-address=127.0.0.1
+webserver-port=8053
+webserver-allow-from=127.0.0.1
+"""
+
+    def testHealthCheckStatusMetric(self):
+        """
+        /metrics exposes the status of ifportup(), ifurlup() and ifurlextup() targets once checked
+        """
+        for name in (
+            "some.ifportup.example.org",
+            "usa.example.org",
+            "goodheaders.ifurlup.example.org",
+            "badheaders.ifurlup.example.org",
+        ):
+            res = self.sendUDPQuery(dns.message.make_query(name, "A"))
+            self.assertRcodeEqual(res, dns.rcode.NOERROR)
+        # ifurlextup() answers SERVFAIL until its first checks complete
+        self.sendUDPQuery(dns.message.make_query("ifurlextup.example.org", "A"))
+
+        time.sleep(3)
+
+        r = requests.get("http://127.0.0.1:8053/metrics")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("# TYPE pdns_auth_lua_health_check_status gauge", r.text)
+        self.assertIn(
+            'pdns_auth_lua_health_check_status{{type="tcp",address="{prefix}.102",port="8080"}} 1'.format(
+                prefix=self._PREFIX
+            ),
+            r.text,
+        )
+        self.assertIn('pdns_auth_lua_health_check_status{type="tcp",address="192.168.42.21",port="8080"} 0', r.text)
+        self.assertIn(
+            'pdns_auth_lua_health_check_status{{type="http",address="{prefix}.103",url="http://www.lua.org:8080/"}} 1'.format(
+                prefix=self._PREFIX
+            ),
+            r.text,
+        )
+        # goodheaders is up and badheaders is down for the same target and URL: the merged series is down
+        self.assertIn(
+            'pdns_auth_lua_health_check_status{{type="http",address="{prefix}.102",url="http://example.com:8080/check-headers"}} 0'.format(
+                prefix=self._PREFIX
+            ),
+            r.text,
+        )
+        self.assertIn(
+            'pdns_auth_lua_health_check_status{{type="exturl",url="http://{prefix}.101:8080/"}} 1'.format(
+                prefix=self._PREFIX
+            ),
+            r.text,
+        )
+        self.assertIn(
+            'pdns_auth_lua_health_check_status{{type="exturl",url="http://{prefix}.101:8080/404"}} 0'.format(
+                prefix=self._PREFIX
+            ),
+            r.text,
+        )
 
 
 if __name__ == "__main__":

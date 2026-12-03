@@ -3367,6 +3367,10 @@ static void prometheusMetrics(HttpRequest* /* req */, HttpResponse* resp)
          << "1"
          << "\n";
 
+#ifdef HAVE_LUA_RECORDS
+  output << luaHealthChecksPrometheus();
+#endif
+
   resp->body = output.str();
   resp->headers["Content-Type"] = "text/plain; version=0.0.4";
   resp->status = 200;
