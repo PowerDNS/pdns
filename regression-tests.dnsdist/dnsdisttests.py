@@ -1195,7 +1195,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
             "-extfile",
             "configServer.conf",
             "-extensions",
-            "v3_req",
+            "v3_ca",
         ]
         try:
             process = subprocess.Popen(
