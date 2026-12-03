@@ -1249,7 +1249,22 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
         return manager.connect(cls._dnsDistListeningAddr, port, source, source_port)
 
     @classmethod
-    def sendDOQQuery(cls, port, query, response=None, timeout=2.0, caFile=None, useQueue=True, rawQuery=False, fromQueue=None, toQueue=None, connection=None, serverName=None, passExceptions=False):
+    def sendDOQQuery(
+        cls,
+        port,
+        query,
+        response=None,
+        timeout=2.0,
+        caFile=None,
+        useQueue=True,
+        rawQuery=False,
+        fromQueue=None,
+        toQueue=None,
+        connection=None,
+        serverName=None,
+        passExceptions=False,
+        delayedFin=False,
+    ):
 
         if response:
             if toQueue:
@@ -1259,7 +1274,14 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
 
         try:
             (message, _) = doqclient.quic_query(
-                query, cls._dnsDistListeningAddr, timeout, port, verify=caFile, server_hostname=serverName, rawQuery=rawQuery
+                query,
+                cls._dnsDistListeningAddr,
+                timeout,
+                port,
+                verify=caFile,
+                server_hostname=serverName,
+                rawQuery=rawQuery,
+                delayedFin=delayedFin,
             )
         except doqclient.StreamResetError as e:
             if passExceptions:
