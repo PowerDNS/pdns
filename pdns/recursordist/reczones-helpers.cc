@@ -68,6 +68,8 @@ static void parseHintFile(time_t now, const std::string& hintfile, set<DNSName>&
       rrecord.content = toLower(rrecord.content);
       nsvec.emplace_back(rrecord);
       break;
+    default:
+      break;
     }
   }
 }

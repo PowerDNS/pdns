@@ -27,7 +27,6 @@
 
 #include "arguments.hh"
 #include "aggressive_nsec.hh"
-#include "cachecleaner.hh"
 #include "dns_random.hh"
 #include "dnsparser.hh"
 #include "dnsrecords.hh"
@@ -402,7 +401,7 @@ unsigned int SyncRes::s_max_CNAMES_followed;
 bool SyncRes::s_addExtendedResolutionDNSErrors;
 bool SyncRes::s_ntaExtendedError;
 
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+// NOLINTBEGIN(cppcoreguidelines-macro-usage,bugprone-macro-parentheses)
 #define LOG(x)                       \
   if (d_lm == Log) {                 \
     g_log << Logger::Warning << x;   \
@@ -411,6 +410,7 @@ bool SyncRes::s_ntaExtendedError;
     addTraceTS(d_fixednow, d_trace); \
     d_trace << x;                    \
   }
+// NOLINTEND(cppcoreguidelines-macro-usage,bugprone-macro-parentheses)
 
 OptLog SyncRes::LogObject(const string& prefix)
 {
@@ -2247,6 +2247,7 @@ vector<ComboAddress> SyncRes::getAddrs(const DNSName& qname, unsigned int depth,
   catch (const PolicyHitException&) {
     // We ignore a policy hit while trying to retrieve the addresses
     // of a NS and keep processing the current query
+    ;
   }
 
   if (ret.empty() && d_outqueries > startqueries) {
@@ -6224,7 +6225,7 @@ int SyncRes::doResolveAt(NsSet& nameservers, DNSName auth, bool flawedNSSet, con
       if (addressQueriesForNS >= nsLimit) {
         throw ImmediateServFailException(std::to_string(nsLimit) + " (outgoing.max_ns_address_qperq) or more queries with empty results for NS addresses sent resolving " + qname.toLogString());
       }
-      if (s_maxnsperresolve > 0 && visitedAddresses.size() > 2 * s_maxnsperresolve) {
+      if (s_maxnsperresolve > 0 && visitedAddresses.size() > static_cast<size_t>(2) * s_maxnsperresolve) {
         throw ImmediateServFailException("More than " + std::to_string(2 * s_maxnsperresolve) + " (2 * outgoing.max_ns_per_resolve) identical queries sent to auth IPs sent resolving " + qname.toLogString());
       }
       if (tns == rnameservers.cend()) {

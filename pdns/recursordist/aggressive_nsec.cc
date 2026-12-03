@@ -23,7 +23,6 @@
 #include <climits>
 
 #include "aggressive_nsec.hh"
-#include "base64.hh"
 #include "cachecleaner.hh"
 #include "recursor_cache.hh"
 #include "logger.hh"
@@ -306,10 +305,7 @@ void AggressiveNSECCache::insertNSEC(const DNSName& zone, const DNSName& owner, 
     if (zoneEntry->d_denialType == ZoneEntry::ZoneDenialType::Unknown) {
       zoneEntry->d_denialType = nsec3 ? ZoneEntry::ZoneDenialType::NSEC3 : ZoneEntry::ZoneDenialType::NSEC;
     }
-    else if (nsec3 && zoneEntry->d_denialType != ZoneEntry::ZoneDenialType::NSEC3) {
-      return;
-    }
-    else if (!nsec3 && zoneEntry->d_denialType != ZoneEntry::ZoneDenialType::NSEC) {
+    else if ((nsec3 && zoneEntry->d_denialType != ZoneEntry::ZoneDenialType::NSEC3) || (!nsec3 && zoneEntry->d_denialType != ZoneEntry::ZoneDenialType::NSEC)) {
       return;
     }
 

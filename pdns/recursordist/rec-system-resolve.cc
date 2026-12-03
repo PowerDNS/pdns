@@ -90,7 +90,8 @@ std::string serverID()
   }
 
   try {
-    MOADNSParser parser(false, static_cast<const char*>(static_cast<void*>(buffer.data())), buffer.size());
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    MOADNSParser parser(false, reinterpret_cast<const char*>(buffer.data()), buffer.size());
     if (parser.d_header.rcode != RCode::NoError || parser.d_answers.size() != 1) {
       return {};
     }

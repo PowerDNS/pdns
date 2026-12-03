@@ -135,6 +135,7 @@ void UDPClientSocks::returnSocket(int fileDesc)
   }
   catch (const FDMultiplexerException& e) {
     // we sometimes return a socket that has not yet been assigned to t_fdm
+    ;
   }
 
   try {
@@ -458,6 +459,8 @@ static void updateResponseStats(int res, const ComboAddress& remote, unsigned in
   case RCode::NoError:
     t_Counters.at(rec::Counter::noErrors)++;
     break;
+  default:
+    break;
   }
 }
 
@@ -539,6 +542,7 @@ public:
         finishTCPReply(d_dc, false, true);
       }
       catch (const FDMultiplexerException&) {
+        ;
       }
     }
   }
@@ -578,7 +582,7 @@ static PolicyResult handlePolicyHit(const DNSFilterEngine::Policy& appliedPolicy
   }
 
   if (appliedPolicy.d_zoneData && appliedPolicy.d_zoneData->d_extendedErrorCode) {
-    comboWriter->d_extendedErrorCode = *appliedPolicy.d_zoneData->d_extendedErrorCode;
+    comboWriter->d_extendedErrorCode = appliedPolicy.d_zoneData->d_extendedErrorCode;
     comboWriter->d_extendedErrorExtra = appliedPolicy.d_zoneData->d_extendedErrorExtra;
   }
 
@@ -1450,7 +1454,7 @@ void startDoResolve(void* arg) // NOLINT(readability-function-cognitive-complexi
       comboWriter->d_policyTags = std::move(resolver.d_policyTags);
 
       if (appliedPolicy.d_type != DNSFilterEngine::PolicyType::None && appliedPolicy.d_zoneData && appliedPolicy.d_zoneData->d_extendedErrorCode) {
-        comboWriter->d_extendedErrorCode = *appliedPolicy.d_zoneData->d_extendedErrorCode;
+        comboWriter->d_extendedErrorCode = appliedPolicy.d_zoneData->d_extendedErrorCode;
         comboWriter->d_extendedErrorExtra = appliedPolicy.d_zoneData->d_extendedErrorExtra;
       }
 
