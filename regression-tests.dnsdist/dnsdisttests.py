@@ -1057,8 +1057,27 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.STDOUT, close_fds=True)
             process.communicate(input='')
         except subprocess.CalledProcessError as exc:
-            raise AssertionError('openssl req failed (%d): %s' % (exc.returncode, exc.output))
-        cmd = ['openssl', 'x509', '-req', '-days', '1', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-in', filePrefix + '.csr', '-out', filePrefix + '.pem', '-extfile', 'configServer.conf', '-extensions', 'v3_req']
+            raise AssertionError("openssl req failed (%d): %s" % (exc.returncode, exc.output))
+        cmd = [
+            "openssl",
+            "x509",
+            "-req",
+            "-days",
+            "1",
+            "-CA",
+            "ca.pem",
+            "-CAkey",
+            "ca.key",
+            "-CAcreateserial",
+            "-in",
+            filePrefix + ".csr",
+            "-out",
+            filePrefix + ".pem",
+            "-extfile",
+            "configServer.conf",
+            "-extensions",
+            "v3_ca",
+        ]
         try:
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.STDOUT, close_fds=True)
             process.communicate(input='')
