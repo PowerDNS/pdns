@@ -72,12 +72,6 @@ namespace YaHTTP {
       }
       std::string_view line(buffer.data() + cursor, (pos - cr) - cursor); // exclude CRLF
       cursor = pos + 1; // skip line, including CRLF
-      // Release memory as soon as we can
-      if (cursor == buffer.length()) {
-        buffer.clear();
-        cursor = 0;
-      }
-
       if (state == 0) { // startup line
         if (target->kind == YAHTTP_TYPE_REQUEST) {
           std::string ver;
@@ -107,7 +101,7 @@ namespace YaHTTP {
           std::getline(iss, target->statusText);
           pos1=0;
           while(pos1 < target->statusText.size() && YaHTTP::isspace(target->statusText.at(pos1))) pos1++;
-          target->statusText = target->statusText.substr(pos1); 
+          target->statusText = target->statusText.substr(pos1);
           if ((pos1 = target->statusText.find("\r")) != std::string::npos) {
             target->statusText = target->statusText.substr(0, pos1-1);
           }
@@ -172,9 +166,16 @@ namespace YaHTTP {
         }
       }
     }
-    // Remove all the data which has been consumed as header, if we haven't been able to do so earlier.
+    // Remove all the data which has been consumed as header.
     if (cursor != 0) {
-      buffer.erase(buffer.begin(), buffer.begin() + cursor);
+      // Release memory as soon as we can
+      if (cursor == buffer.length()) {
+        buffer.clear();
+        cursor = 0;
+      }
+      else {
+        buffer.erase(buffer.begin(), buffer.begin() + cursor); // NOLINT(bugprone-narrowing-conversions, cppcoreguidelines-narrowing-conversions)
+      }
     }
 
     minbody = 0;
