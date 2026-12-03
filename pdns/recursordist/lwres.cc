@@ -65,7 +65,8 @@ uint64_t addCookiesUnsupported(vector<string>::iterator begin, vector<string>::i
     try {
       CookieEntry entry;
       entry.d_address = ComboAddress(*begin, 53);
-      entry.setSupport(CookieEntry::Support::Unsupported, std::numeric_limits<time_t>::max());
+      entry.d_support = CookieEntry::Support::Unsupported;
+      entry.d_lastused = std::numeric_limits<time_t>::max();
       auto [iter, inserted] = lock->insert(entry);
       if (!inserted) {
         lock->replace(iter, entry);
@@ -540,7 +541,7 @@ static void outgoingCookie(const OptLog& log, const ComboAddress& address, const
       cookieSentOut = found->d_cookie;
       addressToBindTo = found->d_localaddress;
       opts.emplace_back(EDNSOptionCode::COOKIE, cookieSentOut->makeOptString());
-      found->d_lastused = now.tv_sec;
+      lock->setLastUsed(found, now.tv_sec);
       VLOG(log, "Sending stored cookie info to " << address.toString() << ": " << found->d_cookie.toDisplayString() << endl);
       break;
     case CookieEntry::Support::Unsupported:
@@ -554,7 +555,8 @@ static void outgoingCookie(const OptLog& log, const ComboAddress& address, const
   entry.d_address = address;
   entry.d_cookie.makeClientCookie();
   cookieSentOut = entry.d_cookie;
-  entry.setSupport(CookieEntry::Support::Probing, now.tv_sec);
+  entry.d_support = CookieEntry::Support::Probing;
+  entry.d_lastused = now.tv_sec;
   lock->emplace(entry);
   opts.emplace_back(EDNSOptionCode::COOKIE, cookieSentOut->makeOptString());
   VLOG(log, "Sending new client cookie info to " << address.toString() << ": " << entry.d_cookie.toDisplayString() << endl);
@@ -588,7 +590,7 @@ static std::pair<bool, LWResult::Result> incomingCookie(const OptLog& log, const
         if (found->getSupport() == CookieEntry::Support::Probing) {
           ++t_Counters.at(rec::Counter::cookieProbeSupported);
         }
-        found->setSupport(CookieEntry::Support::Supported, now.tv_sec);
+        lock->setSupport(found, CookieEntry::Support::Supported, now.tv_sec);
         // check extended error code
         uint16_t ercode = edo.getCombinedERCode(lwr.d_rcode);
         if (ercode == ERCode::BADCOOKIE) {
@@ -925,7 +927,7 @@ static LWResult::Result asyncresolve(const OptLog& log, const ComboAddress& addr
         switch (found->getSupport()) {
         case CookieEntry::Support::Probing:
           VLOG(log, "No cookie in reply from " << address.toString() << ", was probing, setting support to Unsupported" << endl);
-          found->setSupport(CookieEntry::Support::Unsupported, now->tv_sec);
+          lock->setSupport(found, CookieEntry::Support::Unsupported, now->tv_sec);
           ++t_Counters.at(rec::Counter::cookieProbeUnsupported);
           break;
         case CookieEntry::Support::Unsupported:
