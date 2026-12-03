@@ -167,7 +167,8 @@ async def perform_http_request(
             result = http_event
         if isinstance(http_event, HeadersReceived):
             for k, v in http_event.headers:
-                headers[k] = v
+                # fold repeated fields so that tests can see duplicates
+                headers[k] = headers[k] + b", " + v if k in headers else v
     return (result, headers)
 
 

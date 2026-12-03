@@ -22,6 +22,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -68,6 +69,7 @@ struct DOH3Frontend
 
   std::shared_ptr<const Logr::Logger> d_logger{nullptr};
   std::shared_ptr<std::vector<std::shared_ptr<DOHResponseMapEntry>>> d_responsesMap;
+  dnsdist::doh3::h3_headers_t d_customResponseHeaders;
   std::unique_ptr<DOH3ServerConfig> d_server_config;
   ComboAddress d_local;
 
@@ -108,6 +110,7 @@ struct DOH3Unit
   PacketBuffer response;
   PacketBuffer serverConnID;
   dnsdist::doh3::h3_headers_t headers;
+  std::optional<dnsdist::doh3::h3_headers_t> d_customResponseHeaders;
   std::shared_ptr<DownstreamState> downstream{nullptr};
   std::shared_ptr<const std::string> sni{nullptr};
   std::string d_contentTypeOut;

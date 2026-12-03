@@ -177,6 +177,7 @@ Listen Sockets
   .. versionchanged:: 2.2.0
      ``padResponses`` option added.
      ``qLogDir`` option added.
+     ``customResponseHeaders`` option added.
      ``maxInFlight`` now defaults to ``100`` instead of ``65535`` previously.
 
   Listen on the specified address and UDP port for incoming DNS over HTTP3 connections, presenting the specified X.509 certificate. See :doc:`../advanced/tls-certificates-management` for details about the handling of TLS certificates and keys.
@@ -200,6 +201,7 @@ Listen Sockets
   * ``keyLogFile``: str - Write the TLS keys in the specified file so that an external program can decrypt TLS exchanges, in the format described in https://developer.mozilla.org/en-US/docs/Mozilla/Projects/NSS/Key_Log_Format.
   * ``padResponses``: bool - Whether to pad DNS responses as specified in RFC 7830. Default is ``false``, meaning responses are not padded.
   * ``qLogDir``: str - Path to directory to store QLOG (QUIC logs) files in. By default QLOG is disabled.
+  * ``customResponseHeaders={}``: table - Set custom HTTP header(s) returned by dnsdist.
 
 .. function:: addDOQLocal(address, certFile(s), keyFile(s) [, options])
 
@@ -2467,7 +2469,7 @@ DOHFrontend
   :param str regex: A regular expression to match the path against.
   :param int status: The HTTP code to answer with.
   :param str content: The content of the HTTP response, or a URL if the status is a redirection (3xx).
-  :param table of headers: The custom headers to set for the HTTP response, if any. The default is to use the value of the ``customResponseHeaders`` parameter passed to :func:`addDOHLocal`.
+  :param table of headers: The custom headers to set for the HTTP response, if any. The default is to use the value of the ``customResponseHeaders`` parameter passed to :func:`addDOHLocal` or :func:`addDOH3Local`.
 
 DOH3Frontend
 ~~~~~~~~~~~~

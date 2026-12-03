@@ -294,6 +294,10 @@ binds:
       certificates:
         - certificate: "%s"
           key: "%s"
+    doh:
+      custom_response_headers:
+        - key: "Access-Control-Allow-Origin"
+          value: "*"
 query_rules:
   - name: "Drop"
     selector:
@@ -332,6 +336,24 @@ response_rules:
       type: "Drop"
     """
     _yaml_config_params = ["_testServerPort", "_doqServerPort", "_serverCert", "_serverKey"]
+
+    def testDOH3CustomResponseHeaders(self):
+        """
+        DOH3: Custom response headers from the YAML configuration
+        """
+        name = "spoof.doq.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        (receivedResponse, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            self._dohBaseURL,
+            query,
+            caFile=self._caCert,
+            serverName=self._serverName,
+            rawResponse=True,
+        )
+        self.assertTrue(receivedResponse)
+        self.assertEqual(receivedHeaders[b":status"], b"200")
+        self.assertEqual(receivedHeaders.get(b"access-control-allow-origin"), b"*")
 
 
 class TestDOH3ACL(DOH3Common, QUICACLTests, DNSDistTest):
@@ -457,7 +479,9 @@ class TestDOH3CustomResponse(DOH3Common, DNSDistTest):
 
     doh3 = getDOH3Frontend(0)
     doh3:setResponsesMap({ newDOHResponseMapEntry("^/rfc$", 307,
-                                                  "https://www.rfc-editor.org/info/rfc8484")
+                                                  "https://www.rfc-editor.org/info/rfc8484"),
+                           newDOHResponseMapEntry("^/coffee$", 418, "C0FFEE", {["FoO"]="bar"}),
+                           newDOHResponseMapEntry("^/page$", 200, "<html></html>", {["Content-Type"]="text/html"})
                           })
     """
     _config_params = ["_testServerPort", "_doqServerPort", "_serverCert", "_serverKey"]
@@ -482,6 +506,42 @@ class TestDOH3CustomResponse(DOH3Common, DNSDistTest):
         self.assertEqual(receivedHeaders[b":status"], b"307")
         self.assertIn(b"location", receivedHeaders)
         self.assertEqual(receivedHeaders[b"location"], b"https://www.rfc-editor.org/info/rfc8484")
+
+    def testDOH3CustomResponseHeaders(self):
+        """
+        DOH3: Custom response with the headers of the matching responses map entry
+        """
+        name = "simple.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        (receivedResponse, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            f"{self._dohBaseURL}coffee",
+            query,
+            rawResponse=True,
+            caFile=self._caCert,
+            serverName=self._serverName,
+        )
+        self.assertTrue(receivedResponse)
+        self.assertEqual(receivedHeaders[b":status"], b"418")
+        self.assertEqual(receivedHeaders.get(b"foo"), b"bar")
+
+    def testDOH3CustomResponseHeadersContentType(self):
+        """
+        DOH3: Content type set by the headers of the matching responses map entry
+        """
+        name = "simple.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        (receivedResponse, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            f"{self._dohBaseURL}page",
+            query,
+            rawResponse=True,
+            caFile=self._caCert,
+            serverName=self._serverName,
+        )
+        self.assertEqual(receivedResponse, b"<html></html>")
+        self.assertEqual(receivedHeaders[b":status"], b"200")
+        self.assertEqual(receivedHeaders.get(b"content-type"), b"text/html")
 
     def testDOH3Passthrough(self):
         """
@@ -509,6 +569,116 @@ class TestDOH3CustomResponse(DOH3Common, DNSDistTest):
         receivedQuery.id = expectedQuery.id
         self.assertEqual(expectedQuery, receivedQuery)
         self.assertEqual(receivedResponse, response)
+
+
+class TestDOH3CustomResponseHeaders(DOH3Common, DNSDistTest):
+    _serverKey = "server.key"
+    _serverCert = "server.chain"
+    _serverName = "tls.tests.dnsdist.org"
+    _caCert = "ca.pem"
+    _doqServerPort = pickAvailablePort()
+    _dohBaseURL = "https://%s:%d/" % (_serverName, _doqServerPort)
+    _config_template = """
+    newServer{address="127.0.0.1:%d"}
+
+    addDOH3Local("127.0.0.1:%d", "%s", "%s", {customResponseHeaders={["access-control-allow-origin"]="*", ["UPPERCASE"]="VaLuE"}})
+
+    doh3 = getDOH3Frontend(0)
+    doh3:setResponsesMap({ newDOHResponseMapEntry("^/rfc$", 307, "https://www.rfc-editor.org/info/rfc8484"),
+                           newDOHResponseMapEntry("^/coffee$", 418, "C0FFEE", {["FoO"]="bar"})
+                          })
+    """
+    _config_params = ["_testServerPort", "_doqServerPort", "_serverCert", "_serverKey"]
+    _verboseMode = True
+
+    def testDOH3Answer(self):
+        """
+        DOH3: Custom response headers on an answer from the backend
+        """
+        name = "answer.custom-headers.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        response = dns.message.make_response(query)
+        rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.A, "127.0.0.1")
+        response.answer.append(rrset)
+        (receivedResponse, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            self._dohBaseURL,
+            query,
+            response=response,
+            rawResponse=True,
+            caFile=self._caCert,
+            serverName=self._serverName,
+        )
+        self.assertTrue(self._fromResponderQueue.get(True, 2.0))
+        self.assertTrue(receivedResponse)
+        self.assertEqual(receivedHeaders[b":status"], b"200")
+        self.assertEqual(receivedHeaders.get(b"access-control-allow-origin"), b"*")
+        self.assertEqual(receivedHeaders.get(b"uppercase"), b"VaLuE")
+
+    def testDOH3HTTPErrors(self):
+        """
+        DOH3: Custom response headers on errors found in the HEADERS and in the DATA frames
+        """
+        name = "errors.custom-headers.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN")
+        tooManyHeaders = {str(idx): str(idx) for idx in range(257)}
+        (_, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            self._dohBaseURL,
+            query,
+            response=None,
+            useQueue=False,
+            caFile=self._caCert,
+            serverName=self._serverName,
+            customHeaders=tooManyHeaders,
+            rawResponse=True,
+        )
+        self.assertEqual(receivedHeaders[b":status"], b"400")
+        self.assertEqual(receivedHeaders.get(b"access-control-allow-origin"), b"*")
+        self.assertEqual(receivedHeaders.get(b"uppercase"), b"VaLuE")
+
+        (_, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            self._dohBaseURL,
+            b"\x00\x01",
+            caFile=self._caCert,
+            serverName=self._serverName,
+            rawQuery=True,
+        )
+        self.assertEqual(receivedHeaders[b":status"], b"400")
+        self.assertEqual(receivedHeaders.get(b"access-control-allow-origin"), b"*")
+        self.assertEqual(receivedHeaders.get(b"uppercase"), b"VaLuE")
+
+    def testDOH3ResponsesMap(self):
+        """
+        DOH3: Responses map entries use their own headers if they have some, the frontend ones otherwise
+        """
+        name = "responses-map.custom-headers.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        (_, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            f"{self._dohBaseURL}rfc",
+            query,
+            rawResponse=True,
+            caFile=self._caCert,
+            serverName=self._serverName,
+        )
+        self.assertEqual(receivedHeaders[b":status"], b"307")
+        self.assertEqual(receivedHeaders.get(b"access-control-allow-origin"), b"*")
+        self.assertEqual(receivedHeaders.get(b"uppercase"), b"VaLuE")
+
+        (_, receivedHeaders) = self.sendDOH3Query(
+            self._doqServerPort,
+            f"{self._dohBaseURL}coffee",
+            query,
+            rawResponse=True,
+            caFile=self._caCert,
+            serverName=self._serverName,
+        )
+        self.assertEqual(receivedHeaders[b":status"], b"418")
+        self.assertEqual(receivedHeaders.get(b"foo"), b"bar")
+        self.assertNotIn(b"access-control-allow-origin", receivedHeaders)
+        self.assertNotIn(b"uppercase", receivedHeaders)
 
 
 class TestDOH3TooLarge(DOH3Common, QUICTooLargeTests, DNSDistTest):

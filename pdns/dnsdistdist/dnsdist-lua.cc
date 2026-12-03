@@ -2496,6 +2496,15 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
           frontend->d_quicheParams.d_ccAlgo = std::move(valueStr);
         }
       }
+
+      LuaAssociativeTable<std::string> customResponseHeaders;
+      if (getOptionalValue<decltype(customResponseHeaders)>(vars, "customResponseHeaders", customResponseHeaders) > 0) {
+        for (auto const& headerMap : customResponseHeaders) {
+          auto headerResponse = std::pair(boost::to_lower_copy(headerMap.first), headerMap.second);
+          frontend->d_customResponseHeaders.insert(std::move(headerResponse));
+        }
+      }
+
       parseTLSConfig(frontend->d_quicheParams.d_tlsConfig, "addDOH3Local", vars);
 
       bool ignoreTLSConfigurationErrors = false;
