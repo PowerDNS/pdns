@@ -530,7 +530,7 @@ static void processDOH3Query(DOH3UnitUniquePtr&& doh3Unit)
 
     /* the responses map can be updated at runtime, so we need to take a copy of
        the shared pointer, increasing the reference counter */
-    auto responsesMap = unit->dsc->df->d_responsesMap;
+    auto responsesMap = std::atomic_load_explicit(&unit->dsc->df->d_responsesMap, std::memory_order_acquire);
     if (responsesMap) {
       for (const auto& entry : *responsesMap) {
         if (entry->matches(unit->getHTTPPath())) {
