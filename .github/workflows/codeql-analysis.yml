@@ -1,3 +1,4 @@
+---
 name: "CodeQL and clang-tidy"
 
 on:
@@ -10,6 +11,7 @@ on:
       - '**.hh'
       - '**.hpp'
       - '**.in'
+      - '**.json'
       - '**.l'
       - '**.py'
       - '**.rl'
@@ -21,6 +23,8 @@ on:
       - '**/Makefile.am'
       - '**/meson**'
       - '**/requirements.txt'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
   pull_request:
     paths:
       - '**.c'
@@ -30,6 +34,7 @@ on:
       - '**.hh'
       - '**.hpp'
       - '**.in'
+      - '**.json'
       - '**.l'
       - '**.py'
       - '**.rl'
@@ -41,6 +46,8 @@ on:
       - '**/Makefile.am'
       - '**/meson**'
       - '**/requirements.txt'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
   schedule:
     - cron: '0 22 * * 2'
 

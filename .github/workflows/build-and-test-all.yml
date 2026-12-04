@@ -11,6 +11,7 @@ on:
       - '**.hh'
       - '**.hpp'
       - '**.in'
+      - '**.json'
       - '**.l'
       - '**.py'
       - '**.rl'
@@ -23,6 +24,8 @@ on:
       - '**/meson**'
       - '**/requirements.txt'
       - 'regression-tests**'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
   pull_request:
     paths:
       - '**.c'
@@ -32,6 +35,7 @@ on:
       - '**.hh'
       - '**.hpp'
       - '**.in'
+      - '**.json'
       - '**.l'
       - '**.py'
       - '**.rl'
@@ -44,6 +48,8 @@ on:
       - '**/meson**'
       - '**/requirements.txt'
       - 'regression-tests**'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
   workflow_call:
     inputs:
       branch-name:
