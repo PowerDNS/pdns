@@ -1040,6 +1040,13 @@ int PacketHandler::processUpdate(DNSPacket& packet)
     try {
       update_policy_lua = std::make_unique<AuthLua4>(::arg()["lua-global-include-dir"]);
       update_policy_lua->loadFile(fname);
+      // If the script does not contain an update policy routine, log a warning
+      // and reject the update.
+      if (!update_policy_lua->hasUpdatePolicy()) {
+        SLOG(g_log << Logger::Warning << "Lua DNS update policy script does not contain an 'updatepolicy' function - disabling" << endl,
+             ctx.slog->info(Logr::Warning, "Lua DNS update policy script does not contain an 'updatepolicy' function, disabling"));
+        return RCode::Refused;
+      }
     }
     catch (const std::runtime_error& e) {
       SLOG(g_log<<Logger::Warning<<"Failed to load update policy - disabling: "<<e.what()<<endl,
