@@ -398,7 +398,7 @@ static void handleResponse(DOH3Frontend& frontend, H3Connection& conn, const uin
     quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(DOQ_Error_Codes::DOQ_UNSPECIFIED_ERROR));
   }
   else {
-    h3_send_response(conn, streamID, statusCode, &response.at(0), response.size(), customHeaders ? *customHeaders : frontend.d_customResponseHeaders, contentType,  frontend.d_sendCacheControlHeaders);
+    h3_send_response(conn, streamID, statusCode, &response.at(0), response.size(), customHeaders ? *customHeaders : frontend.d_customResponseHeaders, contentType, frontend.d_sendCacheControlHeaders);
   }
 }
 
