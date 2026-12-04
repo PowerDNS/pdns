@@ -301,13 +301,13 @@ static void addHeaderToList(std::vector<quiche_h3_header>& headers, const char* 
   });
 }
 
-static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const uint8_t* body, size_t len, const std::string& contentType = {})
+static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const uint8_t* body, size_t len, const dnsdist::doh3::h3_headers_t& customHeaders, const std::string& contentType = {})
 {
   std::string status = std::to_string(statusCode);
   PacketBuffer location;
   PacketBuffer responseBody;
   std::vector<quiche_h3_header> headers;
-  headers.reserve(4);
+  headers.reserve(4 + customHeaders.size());
   addHeaderToList(headers, ":status", sizeof(":status") - 1, status.data(), status.size());
 
   if (statusCode >= 300 && statusCode < 400) {
@@ -325,13 +325,17 @@ static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16
     body = responseBody.data();
     len = responseBody.size();
   }
-  else if (len > 0 && (statusCode == 200U || !contentType.empty())) {
-    // do not include content-type header info if there is no content
+  else if (len > 0 && (statusCode == 200U || !contentType.empty()) && customHeaders.count("content-type") == 0) {
+    // do not include content-type header info if there is no content, or if the custom headers already has set it
     addHeaderToList(headers, "content-type", sizeof("content-type") - 1, contentType.empty() ? "application/dns-message" : contentType.data(), contentType.empty() ? sizeof("application/dns-message") - 1 : contentType.size());
   }
 
   const std::string lenStr = std::to_string(len);
   addHeaderToList(headers, "content-length", sizeof("content-length") - 1, lenStr.data(), lenStr.size());
+
+  for (const auto& [name, value] : customHeaders) {
+    addHeaderToList(headers, name.data(), name.size(), value.data(), value.size());
+  }
 
   auto returnValue = quiche_h3_send_response(conn.d_http3.get(), conn.d_conn.get(),
                                              streamID, headers.data(),
@@ -367,13 +371,13 @@ static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16
   }
 }
 
-static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const std::string& content = {})
+static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const std::string& content, const dnsdist::doh3::h3_headers_t& customHeaders)
 {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Quiche API
-  h3_send_response(conn, streamID, statusCode, reinterpret_cast<const uint8_t*>(content.data()), content.size());
+  h3_send_response(conn, streamID, statusCode, reinterpret_cast<const uint8_t*>(content.data()), content.size(), customHeaders);
 }
 
-static void handleResponse(DOH3Frontend& frontend, H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const PacketBuffer& response, const std::string& contentType)
+static void handleResponse(DOH3Frontend& frontend, H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const PacketBuffer& response, const std::string& contentType, const std::optional<dnsdist::doh3::h3_headers_t>& customHeaders)
 {
   if (statusCode == 200) {
     ++frontend.d_validResponses;
@@ -385,7 +389,7 @@ static void handleResponse(DOH3Frontend& frontend, H3Connection& conn, const uin
     quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(DOQ_Error_Codes::DOQ_UNSPECIFIED_ERROR));
   }
   else {
-    h3_send_response(conn, streamID, statusCode, &response.at(0), response.size(), contentType);
+    h3_send_response(conn, streamID, statusCode, &response.at(0), response.size(), customHeaders ? *customHeaders : frontend.d_customResponseHeaders, contentType);
   }
 }
 
@@ -497,7 +501,7 @@ static void processDOH3Query(DOH3UnitUniquePtr&& doh3Unit)
   const auto handleImmediateResponse = [](DOH3UnitUniquePtr&& unit, [[maybe_unused]] const char* reason) {
     DEBUGLOG("handleImmediateResponse() reason=" << reason);
     auto conn = getConnection(unit->dsc->df->d_server_config->d_connections, unit->serverConnID);
-    handleResponse(*unit->dsc->df, *conn, unit->streamID, unit->status_code, unit->response, unit->d_contentTypeOut);
+    handleResponse(*unit->dsc->df, *conn, unit->streamID, unit->status_code, unit->response, unit->d_contentTypeOut, unit->d_customResponseHeaders);
     unit->ids.doh3u.reset();
   };
 
@@ -534,7 +538,7 @@ static void processDOH3Query(DOH3UnitUniquePtr&& doh3Unit)
           unit->status_code = entry->getStatusCode();
           unit->response = entry->getContent();
           if (customHeaders) {
-            unit->headers = *customHeaders;
+            unit->d_customResponseHeaders = *customHeaders;
           }
 
           handleImmediateResponse(std::move(unit), "DoH3 custom response");
@@ -716,7 +720,7 @@ static void flushResponses(pdns::channel::Receiver<DOH3Unit>& receiver, const Lo
       auto unit = std::move(*tmp);
       auto conn = getConnection(unit->dsc->df->d_server_config->d_connections, unit->serverConnID);
       if (conn) {
-        handleResponse(*unit->dsc->df, *conn, unit->streamID, unit->status_code, unit->response, unit->d_contentTypeOut);
+        handleResponse(*unit->dsc->df, *conn, unit->streamID, unit->status_code, unit->response, unit->d_contentTypeOut, unit->d_customResponseHeaders);
       }
     }
     catch (const std::exception& e) {
@@ -737,7 +741,7 @@ static void processH3HeaderEvent(ClientState& clientState, DOH3Frontend& fronten
     ++dnsdist::metrics::g_stats.nonCompliantQueries;
     ++clientState.nonCompliantQueries;
     ++frontend.d_errorResponses;
-    h3_send_response(conn, streamID, 400, msg);
+    h3_send_response(conn, streamID, 400, msg, frontend.d_customResponseHeaders);
     conn.removeTemporaryQueryContent(streamID);
   };
 
@@ -821,7 +825,7 @@ static void processH3DataEvent(ClientState& clientState, DOH3Frontend& frontend,
     ++dnsdist::metrics::g_stats.nonCompliantQueries;
     ++clientState.nonCompliantQueries;
     ++frontend.d_errorResponses;
-    h3_send_response(conn, streamID, 400, msg);
+    h3_send_response(conn, streamID, 400, msg, frontend.d_customResponseHeaders);
     conn.removeTemporaryQueryContent(streamID);
   };
 

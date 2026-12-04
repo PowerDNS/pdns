@@ -1133,7 +1133,7 @@ incoming_doh:
     - name: "custom_response_headers"
       type: "Vec<HttpCustomResponseHeaderConfiguration>"
       default: true
-      description: "Set custom HTTP header(s) returned by dnsdist"
+      description: "Set custom HTTP header(s) returned by dnsdist. Also used by DoH3 binds"
     - name: "responses_map"
       type: "Vec<HttpResponsesMapConfiguration>"
       default: true
