@@ -74,3 +74,36 @@ Advertising DNS over HTTP/3 support
 
 If DNS over HTTP/2 is also enabled in the configuration (see :doc:`dns-over-https` for more information), it might be useful to advertise DNS over HTTP/3 support via the ``Alt-Svc`` header.
 An example is available in the :ref:`DoH documentation <DOH-altsvc>`.
+
+Custom HTTP headers
+^^^^^^^^^^^^^^^^^^^
+
+Since 2.2.0, DoH3 listeners have the ability to add custom HTTP headers to their responses, similar to DoH listeners. When a DoH listener advertises availability of DoH3 using ``Alt-Svc``, configure the same headers on the DoH3 listener. This keeps the headers consistent across both protocols, e.g. a client that switches to HTTP/3 still receives headers such as ``access-control-allow-origin``.
+
+.. md-tab-set::
+
+   .. md-tab-item:: YAML
+
+      Use the ``custom_response_headers`` key in the :ref:`doh <yaml-settings-IncomingDohConfiguration>` key.
+
+      .. code-block:: yaml
+
+        binds:
+          - listen_address: "2001:db8:1:f00::1"
+            protocol: "DoH3"
+            tls:
+              certificates:
+                - certificate: "/etc/ssl/certs/example.com.pem"
+                  key: "/etc/ssl/private/example.com.key"
+            doh:
+              custom_response_headers:
+                - key: "access-control-allow-origin"
+                  value: "*"
+
+   .. md-tab-item:: Lua
+
+      Use the ``customResponseHeaders`` option in the fourth parameter to :func:`addDOH3Local`.
+
+      .. code-block:: lua
+
+        addDOH3Local('2001:db8:1:f00::1', '/etc/ssl/certs/example.com.pem', '/etc/ssl/private/example.com.key', {customResponseHeaders={["access-control-allow-origin"]="*"}})
