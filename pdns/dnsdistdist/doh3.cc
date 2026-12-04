@@ -303,11 +303,13 @@ static void addHeaderToList(std::vector<quiche_h3_header>& headers, const char* 
 
 static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const uint8_t* body, size_t len, const dnsdist::doh3::h3_headers_t& customHeaders, const std::string& contentType = {}, bool sendCacheControlHeader = false)
 {
+  /* be careful, all keys and values need to exist until the call to quiche_h3_send_response returns */
   std::string status = std::to_string(statusCode);
+  std::string cacheControlValue;
   PacketBuffer location;
   PacketBuffer responseBody;
   std::vector<quiche_h3_header> headers;
-  headers.reserve(4 + customHeaders.size());
+  headers.reserve(4 + customHeaders.size() + (sendCacheControlHeader ? 1U : 0U));
   addHeaderToList(headers, ":status", sizeof(":status") - 1, status.data(), status.size());
 
   if (statusCode >= 300 && statusCode < 400) {
@@ -337,7 +339,7 @@ static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): API
     uint32_t minTTL = getDNSPacketMinTTL(reinterpret_cast<const char*>(body), len);
     if (minTTL != std::numeric_limits<uint32_t>::max()) {
-      const std::string cacheControlValue = "max-age=" + std::to_string(minTTL);
+      cacheControlValue = "max-age=" + std::to_string(minTTL);
       addHeaderToList(headers, "cache-control", sizeof("cache-control") - 1, cacheControlValue.c_str(), cacheControlValue.size());
     }
   }
