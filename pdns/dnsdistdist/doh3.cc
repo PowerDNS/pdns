@@ -326,7 +326,7 @@ static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16
     len = responseBody.size();
   }
   else if (len > 0 && (statusCode == 200U || !contentType.empty()) && customHeaders.count("content-type") == 0) {
-    // do not include content-type header info if there is no content
+    // do not include content-type header info if there is no content, or if the custom headers already has set it
     addHeaderToList(headers, "content-type", sizeof("content-type") - 1, contentType.empty() ? "application/dns-message" : contentType.data(), contentType.empty() ? sizeof("application/dns-message") - 1 : contentType.size());
   }
 
