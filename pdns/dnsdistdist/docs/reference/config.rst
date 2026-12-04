@@ -10,6 +10,11 @@ This page lists all configuration options for dnsdist.
   When an IPv6 IP:PORT combination is needed, the bracketed syntax from :rfc:`RFC 3986 <3986#section-3.2.2>` should be used.
   e.g. "[2001:DB8:14::C0FF:FEE]:5300".
 
+.. note::
+
+  Write each option in an options table as a ``name=value`` pair.
+  For example, ``addDOQLocal`` accepts ``{reusePort=true, congestionControlAlgo="bbr"}``.
+
 Functions and Types
 -------------------
 

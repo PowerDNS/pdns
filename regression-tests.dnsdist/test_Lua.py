@@ -131,6 +131,33 @@ class TestLuaFrontendBindings(DNSDistTest):
             self.assertEqual(receivedResponse, expectedResponse)
 
 
+class TestLuaOptionNumericKey(DNSDistTest):
+    _config_params = ["_testServerPort", "_dnsDistPort"]
+    _config_template = """
+    setStructuredLogging(false)
+    newServer{address="127.0.0.1:%d"}
+
+    if inConfigCheck() then
+      addLocal("127.0.0.1:%d", {{congestionControlAlgo="bbr"}})
+    end
+    """
+    _checkConfigExpectedOutput = b"addLocal: Unknown numeric key '1' given - ignored, options must be passed as name=value pairs\nConfiguration 'configs/dnsdist_TestLuaOptionNumericKey.conf' OK!\n"
+
+    def testForwarding(self):
+        """
+        LuaOptionNumericKey: Queries are forwarded
+        """
+        name = "forwarding.lua-option-numeric-key.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN")
+        response = dns.message.make_response(query)
+        for method in ("sendUDPQuery", "sendTCPQuery"):
+            sender = getattr(self, method)
+            (receivedQuery, receivedResponse) = sender(query, response)
+            receivedQuery.id = query.id
+            self.assertEqual(query, receivedQuery)
+            self.assertEqual(response, receivedResponse)
+
+
 class TestLuaPoolBindings(DNSDistTest):
     _config_template = """
     local serverPort = %d
