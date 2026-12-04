@@ -1,0 +1,194 @@
+name: "SAST scan"
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  push:
+    tags:
+    - 'auth-*'
+    - 'dnsdist-*'
+    - 'rec-*'
+
+permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
+  contents: read
+
+# clang-tidy fun:
+# We need to invoke clang-tidy from the correct directory, the one in which the product was compiled, so that we get the correct include paths.
+# This means the root for the auth, pdns/recursordist for the rec and pdns/dnsdistdist for dnsdist
+# It is important that files that are used by more than one product are processed by all the products using them
+# because they might have difference compilation flags.
+
+env:
+  BUILDER_VERSION: '0.0.0-git1'
+
+jobs:
+  analyze:
+    name: Analyze
+    if: ${{ !github.event.schedule || vars.SCHEDULED_SAST_ANALYSIS }}
+    runs-on: ubuntu-26.04
+
+    permissions:
+      contents: read  # for actions/checkout to fetch code
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ['cpp']
+        product: ['auth', 'rec', 'dnsdist']
+
+    env:
+      COMPILER: gcc
+      UNIT_TESTS: no
+      FUZZING_TARGETS: no
+      COVERAGE: no
+      OPTIMIZATIONS: no
+      # for clang-tidy only, not compilation
+      CLANG_VERSION: '21'
+      REPO_HOME: ${{ github.workspace }}
+      CARGO_USE_DEV: 1
+
+    steps:
+    - uses: PowerDNS/pdns/set-ubuntu-mirror@meta
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        # We must fetch at least the immediate parents so that if this is
+        # a pull request then we can checkout the head.
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Update repository metadata
+      run: |
+        sudo apt-get update
+
+    - name: Install python invoke and needed libs
+      run: |
+        sudo apt-get -qq -y --no-install-recommends install python3 python3-pip python3-invoke python3-git python3-unidiff python3-yaml ccache
+
+    - name: Install clang-tidy tools
+      run: |
+        inv install-clang-tidy-tools
+
+    - name: set up build
+      uses: ./.github/actions/cache
+      with:
+        cache-key-base: ${{ matrix.product }}-ccache-codeql
+
+    # Auth
+    ## Build auth
+    - name: Install dependencies for auth
+      if: matrix.product == 'auth'
+      run: |
+        inv install-auth-build-deps
+    - name: Autoreconf auth
+      if: matrix.product == 'auth'
+      run: |
+        inv ci-autoconf
+    - name: Configure auth
+      if: matrix.product == 'auth'
+      run: |
+        inv ci-auth-configure
+    - name: Build auth
+      if: matrix.product == 'auth'
+      run: |
+        inv ci-auth-build
+    - name: Print ccache stats
+      if: matrix.product == 'auth'
+      run: ccache -s
+
+    ## Scan auth
+    - name: Run SAST scanner for auth
+      if: matrix.product == 'auth'
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database . --export-fixes $REPO_HOME/sast-auth-clang-fixes.yml --base-directory $REPO_HOME
+
+    - name: Generate SAST reports for auth
+      if: matrix.product == 'auth'
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-auth-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-auth-report.yml --output-md-file $REPO_HOME/sast-auth-report.md
+
+    # DNSdist
+    ## build dnsdist
+    - name: Install dependencies for dnsdist
+      if: matrix.product == 'dnsdist'
+      run: |
+        inv install-dnsdist-build-deps --skipXDP
+    - run: inv ci-install-rust $REPO_HOME
+      if: matrix.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+    - run: inv ci-build-and-install-quiche $REPO_HOME
+      if: matrix.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+    - name: install pip build dependencies
+      if: matrix.product == 'dnsdist'
+      uses: ./.github/actions/pip-build-dependencies
+      with:
+        venv-parent: ${{ env.REPO_HOME }}
+        working-directory: .
+    - name: Configure dnsdist
+      if: matrix.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+      run: |
+        inv ci-dnsdist-configure full build --skipDist
+    - name: Build dnsdist
+      if: matrix.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+      run: |
+        inv ci-dnsdist-run-ninja build
+    - name: Print ccache stats
+      if: matrix.product == 'dnsdist'
+      run: ccache -s
+
+    ## Scan dnsdist
+    - name: Run SAST scanner for dnsdist
+      if: matrix.product == 'dnsdist'
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database pdns/dnsdistdist/build --export-fixes $REPO_HOME/sast-dnsdist-clang-fixes.yml --base-directory $REPO_HOME
+
+    - name: Generate SAST reports for dnsdist
+      if: matrix.product == 'dnsdist'
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-dnsdist-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-dnsdist-report.yml --output-md-file $REPO_HOME/sast-dnsdist-report.md
+
+    # Recursor
+    ## build rec
+    - name: Install dependencies for rec
+      if: matrix.product == 'rec'
+      run: |
+        inv install-rec-build-deps
+    - run: inv ci-install-rust $REPO_HOME
+      if: matrix.product == 'rec'
+      working-directory: ./pdns/recursordist/
+    - name: install pip build dependencies
+      if: matrix.product == 'rec'
+      uses: ./.github/actions/pip-build-dependencies
+      with:
+        venv-parent: ${{ env.REPO_HOME }}
+        working-directory: .
+    - name: Configure rec
+      if: matrix.product == 'rec'
+      working-directory: ./pdns/recursordist/
+      run: |
+        inv ci-rec-configure full build --skipDist
+    - name: Build rec
+      if: matrix.product == 'rec'
+      working-directory: ./pdns/recursordist/
+      run: |
+        CONCURRENCY=4 inv ci-rec-run-ninja build
+    - name: Print ccache stats
+      if: matrix.product == 'rec'
+      run: ccache -s
+
+    ## Scan rec
+    - name: Run SAST scanner for recursor
+      if: matrix.product == 'rec'
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database pdns/recursordist/build --export-fixes $REPO_HOME/sast-recursor-clang-fixes.yml --base-directory $REPO_HOME
+
+    - name: Generate SAST reports for recursor
+      if: matrix.product == 'rec'
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-recursor-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-recursor-report.yml --output-md-file $REPO_HOME/sast-recursor-report.md
+
+    # Upload SAST reports
+    - name: Upload reports
+      uses: actions/upload-artifact@v7
+      with:
+        name: sast-${{ matrix.product }}
+        path: ${{ env.REPO_HOME }}/sast-*
+        if-no-files-found: error
+        retention-days: 30
