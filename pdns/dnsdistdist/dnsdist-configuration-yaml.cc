@@ -364,6 +364,7 @@ static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::
     frontend->d_quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);
     frontend->d_quicheParams.d_ccAlgo = std::string(bind.quic.congestion_control_algorithm);
     frontend->d_internalPipeBufferSize = bind.quic.internal_pipe_buffer_size;
+    frontend->d_sendCacheControlHeaders = bind.doh.send_cache_control_headers;
     for (const auto& customHeader : bind.doh.custom_response_headers) {
       auto headerResponse = std::pair(boost::to_lower_copy(std::string(customHeader.key)), std::string(customHeader.value));
       frontend->d_customResponseHeaders.insert(std::move(headerResponse));

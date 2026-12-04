@@ -86,6 +86,7 @@ struct DOH3Frontend
   pdns::stat_t d_doh3InvalidTokensReceived{0}; // Discarded received tokens
   pdns::stat_t d_validResponses{0}; // Valid responses sent
   pdns::stat_t d_errorResponses{0}; // Empty responses (no backend, drops, invalid queries, etc.)
+  bool d_sendCacheControlHeaders{true};
 };
 
 struct DOH3Unit

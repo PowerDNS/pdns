@@ -179,6 +179,7 @@ Listen Sockets
      ``qLogDir`` option added.
      ``customResponseHeaders`` option added.
      ``maxInFlight`` now defaults to ``100`` instead of ``65535`` previously.
+     ``sendCacheControlHeaders`` option added.
 
   Listen on the specified address and UDP port for incoming DNS over HTTP3 connections, presenting the specified X.509 certificate. See :doc:`../advanced/tls-certificates-management` for details about the handling of TLS certificates and keys.
   More information is available in :doc:`../guides/dns-over-http3`.
@@ -202,6 +203,7 @@ Listen Sockets
   * ``padResponses``: bool - Whether to pad DNS responses as specified in RFC 7830. Default is ``false``, meaning responses are not padded.
   * ``qLogDir``: str - Path to directory to store QLOG (QUIC logs) files in. By default QLOG is disabled.
   * ``customResponseHeaders={}``: table - Set custom HTTP header(s) returned by dnsdist.
+  * ``sendCacheControlHeaders``: bool - Whether to parse the response to find the lowest TTL and set a HTTP Cache-Control header accordingly. Default is true.
 
 .. function:: addDOQLocal(address, certFile(s), keyFile(s) [, options])
 
