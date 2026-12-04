@@ -141,6 +141,10 @@ bool AuthLua4::axfrfilter(const ComboAddress& remote, const DNSName& zone, const
   return true;
 }
 
+bool AuthLua4::hasUpdatePolicy() const
+{
+  return d_update_policy != nullptr;
+}
 
 bool AuthLua4::updatePolicy(const DNSName &qname, const QType& qtype, const DNSName &zonename, const DNSPacket& packet) {
   // default decision is all goes
