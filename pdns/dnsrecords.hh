@@ -1075,7 +1075,7 @@ public:
 
   uint32_t d_latitude{0};
   uint32_t d_longitude{0};
-  uint32_t d_altitude{10000000};
+  uint32_t d_altitude{0};
 
   uint16_t getType() const override
   {

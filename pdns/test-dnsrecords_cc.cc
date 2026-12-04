@@ -125,6 +125,7 @@ BOOST_AUTO_TEST_CASE(test_record_types) {
      (CASE_L(QType::LOC, "51 11 59.999 N 2 12 5.080 W 0.00m 0.00m 0.00m 0.00m", "51 11 59.999 N 2 12 5.080 W 0.00m 0.00m 0.00m 0.00m", "\x00\x00\x00\x00\x8a\xfc\x7f\xff\x7f\x87\x12\xa8\x00\x98\x96\x80"))
      (CASE_L(QType::LOC, "49 18 0.000 N 10 35 0.000 E 409.00m 1.00m 10000.00m 10.00m", "49 18 0.000 N 10 35 0.000 E 409.00m 1.00m 10000.00m 10.00m", "\x00\x12\x16\x13\x8a\x94\x21\x40\x82\x45\x5c\x20\x00\x99\x36\x44"))
      (CASE_L(QType::LOC, "49 18 0.000 S 10 35 0.000 W 409.00m 1.00m 10000.00m 10.00m", "49 18 0.000 S 10 35 0.000 W 409.00m 1.00m 10000.00m 10.00m", "\x00\x12\x16\x13\x75\x6b\xde\xc0\x7d\xba\xa3\xe0\x00\x99\x36\x44"))
+     (CASE_L(QType::LOC, "49 18 0.000 S 10 35 0.000 W 409.00m 1.00m 90000000.00m 10.00m", "49 18 0.000 S 10 35 0.000 W 409.00m 1.00m 90000000.00m 10.00m", "\x00\x12\x99\x13\x75\x6b\xde\xc0\x7d\xba\xa3\xe0\x00\x99\x36\x44"))
      (CASE_S(QType::SRV, "10 10 5060 sip.rec.test.", "\x00\x0a\x00\x0a\x13\xc4\x03sip\x03rec\x04test\x00"))
 // non-local name
      (CASE_S(QType::SRV, "10 10 5060 sip.example.com.", "\x00\x0a\x00\x0a\x13\xc4\x03sip\x07""example\x03""com\x00"))
@@ -563,6 +564,16 @@ BOOST_AUTO_TEST_CASE(test_loc_records_in) {
 
   BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "52 22 23.000 N"), MOADNSException);
 
+  // Size out of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "12 22 23.000 N 4 53 32.000 E -2.00m 90000001.00m 10000m 10m"), MOADNSException);
+  // Precision out of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "13 22 23.000 N 4 53 32.000 E -2.00m 0.00m 90000001.00m 10m"), MOADNSException);
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "14 22 23.000 N 4 53 32.000 E -2.00m 0.00m 10000m 90000001.00m"), MOADNSException);
+  // Negative altitude out of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "15 22 23.000 N 4 53 32.000 E -100000.01m 0.00m 10000m 10m"), MOADNSException);
+  // Positive altitude ouf of range
+  BOOST_CHECK_THROW(auto invalidLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "16 22 23.000 N 4 53 32.000 E 90000000.01m 0.00m 10000m 10m"), MOADNSException);
+
   vector<uint8_t> packet;
   DNSPacketWriter writer(packet, DNSName("powerdns.com."), QType::LOC, QClass::IN, 0);
   writer.getHeader()->qr = 1;
@@ -573,6 +584,9 @@ BOOST_AUTO_TEST_CASE(test_loc_records_in) {
   MOADNSParser parser(false, reinterpret_cast<const char*>(packet.data()), packet.size());
 
   BOOST_CHECK_THROW(MOADNSParser failParser(false, reinterpret_cast<const char*>(packet.data()), packet.size()-1), MOADNSException);
+
+  auto limitLOC = DNSRecordContent::make(QType::LOC, QClass::IN, "90 00 0.000 N 180 0 0.000 E -100000.00m 90000000.00m 90000000 90000000");
+  auto limit2LOC = DNSRecordContent::make(QType::LOC, QClass::IN, "90 00 0.000 N 180 0 0.000 E 42849672.95m 90000000.00m 90000000 90000000");
 }
 
 // APL wire parser reads its elements straight from the packet, so a length field
