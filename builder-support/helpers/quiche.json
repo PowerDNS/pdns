@@ -1,7 +1,7 @@
 {
-  "version": "0.29.3",
+  "version": "0.30.1",
   "license": "BSD-2-Clause",
   "publisher": "https://github.com/cloudflare/quiche",
-  "SHA256SUM": "c840a0d04e2406d0989a5238f6d6054aa0139872ed49a6c48395fca0cfcad75c",
+  "SHA256SUM": "c2c55d42677f0f1f42045e4c3e31469dc2107059bb519551b4c1c5a42f662a51",
   "cargo-based": true
 }
