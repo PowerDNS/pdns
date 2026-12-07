@@ -293,6 +293,15 @@ void configureQuiche(QuicheConfig& config, const QuicheParams& params, bool isHT
     fillRandom(resetToken, 16);
     quiche_config_set_stateless_reset_token(config.get(), resetToken.data());
   }
+
+#if defined(HAVE_QUICHE_CONFIG_SET_CURVES_LIST)
+  if (!params.d_tlsConfig.d_ecdheCurves.empty()) {
+    auto res = quiche_config_set_curves_list(config.get(), params.d_tlsConfig.d_ecdheCurves.c_str());
+    if (res != 0) {
+      throw std::runtime_error("Error setting the QUIC TLS curves to '" + params.d_tlsConfig.d_ecdheCurves + ": " + std::to_string(res));
+    }
+  }
+#endif /* HAVE_QUICHE_CONFIG_SET_CURVES_LIST */
 }
 
 bool recvAsync(Socket& socket, PacketBuffer& buffer, ComboAddress& clientAddr, ComboAddress& localAddr)
