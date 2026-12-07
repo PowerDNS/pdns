@@ -123,7 +123,7 @@ static inline int getOptionalValue(std::optional<V>& vars, const std::string& ke
       /* key is there but isn't compatible */
       if (warnOnWrongType) {
         SLOG(warnlog("Invalid type for key '%s' - ignored", key),
-             dnsdist::logging::getTopLogger("configuration")->info(Logr::Warning, "Invalid type for key passed to Lua directive, ignored", "key", Logging::Loggable(key), "value", Logging::Loggable("value")));
+             dnsdist::logging::getTopLogger("configuration")->info(Logr::Warning, "Invalid type for key passed to Lua directive, ignored", "key", Logging::Loggable(key)));
         vars->erase(key);
       }
       return -1;
@@ -142,8 +142,8 @@ static inline int getOptionalIntegerValue(const std::string& func, std::optional
       value = std::stoi(valueStr);
     }
     catch (const std::exception& e) {
-      SLOG(warnlog("Parameter '%s' of '%s' must be integer, not '%s' - ignoring", func, key, valueStr),
-           dnsdist::logging::getTopLogger(func)->info(Logr::Warning, "Invalid type for integer parameter, ignored", "key", Logging::Loggable(key), "value", Logging::Loggable("value")));
+      SLOG(warnlog("Parameter '%s' of '%s' must be integer, not '%s' - ignoring", key, func, valueStr),
+           dnsdist::logging::getTopLogger(func)->info(Logr::Warning, "Invalid type for integer parameter, ignored", "key", Logging::Loggable(key), "value", Logging::Loggable(valueStr)));
       return -1;
     }
   }
@@ -158,7 +158,12 @@ static inline void checkAllParametersConsumed(const std::string& func, const std
     return;
   }
   for (const auto& [key, value] : *vars) {
+    if (!key.empty() && key.find_first_not_of("0123456789") == std::string::npos) {
+      SLOG(warnlog("%s: Unknown numeric key '%s' given - ignored, options must be passed as name=value pairs", func, key),
+           dnsdist::logging::getTopLogger(func)->info(Logr::Warning, "Unknown numeric key, ignored. Options must be passed as name=value pairs", "key", Logging::Loggable(key)));
+      continue;
+    }
     SLOG(warnlog("%s: Unknown key '%s' given - ignored", func, key),
-         dnsdist::logging::getTopLogger(func)->info(Logr::Warning, "Unknown key, ignored", "key", Logging::Loggable(key), "value", Logging::Loggable("value")));
+         dnsdist::logging::getTopLogger(func)->info(Logr::Warning, "Unknown key, ignored", "key", Logging::Loggable(key)));
   }
 }
