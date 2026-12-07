@@ -19,8 +19,8 @@ The current policy is as follows:
   PowerDNS, and which persons should deserve credit for the output of the AI.
 
   We are also seriously worried about the ability for AI-generated code to
-  introduce subtle bugs or security issues (``to err is human; to really
-  foul things up requires a computer'') and we definitely do not want to
+  introduce subtle bugs or security issues (`to err is human; to really
+  foul things up requires a computer`) and we definitely do not want to
   ever appear as a nominee on https://aidarwinawards.org/
 
 - The use of AI tools for documentation contributions, as well as for submitting
