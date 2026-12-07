@@ -180,7 +180,7 @@ Listen Sockets
     The default congestion algorithm used to be ``reno`` and is now ``cubic``.
 
   .. versionchanged:: 2.2.0
-     ``padResponses`` option added.
+     ``padResponses`` and ``ecdheCurves`` options added.
      ``qLogDir`` option added.
      ``customResponseHeaders`` option added.
      ``maxInFlight`` now defaults to ``100`` instead of ``65535`` previously.
@@ -207,6 +207,7 @@ Listen Sockets
   * ``padResponses``: bool - Whether to pad DNS responses as specified in RFC 7830. Default is ``false``, meaning responses are not padded.
   * ``qLogDir``: str - Path to directory to store QLOG (QUIC logs) files in. By default QLOG is disabled.
   * ``customResponseHeaders={}``: table - Set custom HTTP header(s) returned by dnsdist.
+  * ``ecdheCurves``: str - The curves to use with TLS 1.3, in OpenSSL format (see ``openssl list -tls1_3 -tls-groups``). Requires Quiche >= 0.30.0.
 
 .. function:: addDOQLocal(address, certFile(s), keyFile(s) [, options])
 
@@ -216,7 +217,7 @@ Listen Sockets
     The default congestion algorithm used to be ``reno`` and is now ``cubic``.
 
   .. versionchanged:: 2.2.0
-     ``padResponses`` option added.
+     ``padResponses`` and ``ecdheCurves`` options added.
      ``qLogDir`` option added.
      ``maxInFlight`` now defaults to ``100`` instead of ``65535`` previously.
 
@@ -242,6 +243,7 @@ Listen Sockets
   * ``keyLogFile``: str - Write the TLS keys in the specified file so that an external program can decrypt TLS exchanges, in the format described in https://developer.mozilla.org/en-US/docs/Mozilla/Projects/NSS/Key_Log_Format.
   * ``padResponses``: bool - Whether to pad DNS responses as specified in RFC 7830. Default is ``false``, meaning responses are not padded.
   * ``qLogDir``: str - Path to directory to store QLOG (QUIC logs) files in. By default QLOG is disabled.
+  * ``ecdheCurves``: str - The curves to use with TLS 1.3, in OpenSSL format (see ``openssl list -tls1_3 -tls-groups``). Requires Quiche >= 0.30.0.
 
 .. function:: addTLSLocal(address, certFile(s), keyFile(s) [, options])
 
