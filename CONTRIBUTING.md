@@ -1,6 +1,6 @@
 Contributing to PowerDNS
 ------------------------
-Thank you for you interest to contribute to the PowerDNS project. This document
+Thank you for your interest in contributing to the PowerDNS project. This document
 will explain some of the things you need to keep in mind when contributing to
 ease the workflow of this.
 
@@ -35,7 +35,7 @@ information:
 * Where you got the software from (e.g. distribution, compiled yourself)
 * Operating System and version
 * Steps to reproduce: How can we reproduce the issue
-* Expected behavior: what did you expect what would happen?
+* Expected behavior: what did you expect would happen?
 * Observed behavior: what actually happened when following the steps?
 * Relevant logs: Please use code blocks (\`\`\`) to format console output, logs, and code as it's very hard to read otherwise.
 
