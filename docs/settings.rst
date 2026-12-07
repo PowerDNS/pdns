@@ -2357,6 +2357,9 @@ The value between the hooks is a UUID that is generated for each request. This c
 .. note::
   The webserver logs these line on the NOTICE level. The :ref:`setting-loglevel` setting must be 5 or higher for these lines to end up in the log.
 
+.. note::
+  If the webserver logging level is set to "detailed", sensitive data such as TSIG private keys may end up being logged, if API requests are performed. Be sure to only use this level for troubleshooting purposes, and never in production.
+
 .. _setting-webserver-max-bodysize:
 
 ``webserver-max-bodysize``
