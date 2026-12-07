@@ -394,7 +394,12 @@ void WebServer::handleRequest(HttpRequest& req, HttpResponse& resp) const
   }
 }
 
-// Helper to log key-value maps used by YaHTTP
+static bool shouldHeaderBeRedacted(const std::string& header)
+{
+  return header == "authorization" || header == "x-api-key";
+}
+
+// Helpers to log key-value maps used by YaHTTP
 template <>
 std::string Logging::IterLoggable<YaHTTP::strstr_map_t::const_iterator>::to_string() const
 {
@@ -408,6 +413,40 @@ std::string Logging::IterLoggable<YaHTTP::strstr_map_t::const_iterator>::to_stri
       first = false;
     }
     oss << i->first << ": " << i->second;
+  }
+  return oss.str();
+}
+
+template <typename T>
+struct IterLoggableRedacted : public Logr::Loggable
+{
+  const T& _t1;
+  const T& _t2;
+  IterLoggableRedacted(const T& v1, const T& v2) :
+    _t1(v1), _t2(v2)
+  {
+  }
+  std::string to_string() const;
+};
+
+template <>
+std::string IterLoggableRedacted<YaHTTP::strstr_map_t::const_iterator>::to_string() const
+{
+  std::ostringstream oss;
+  bool first = true;
+  for (auto i = _t1; i != _t2; i++) {
+    if (!first) {
+      oss << '\n';
+    }
+    else {
+      first = false;
+    }
+    if (shouldHeaderBeRedacted(i->first)) {
+      oss << i->first << ": (redacted)";
+    }
+    else {
+      oss << i->first << ": " << i->second;
+    }
   }
   return oss.str();
 }
@@ -443,8 +482,7 @@ void WebServer::logRequest(const HttpRequest& req, [[maybe_unused]] const ComboA
           first = false;
           g_log << Logger::Notice << logprefix << " Headers:" << endl;
         }
-        bool redacted = header.first == "x-api-key";
-        if (redacted) {
+        if (shouldHeaderBeRedacted(header.first)) {
           g_log << Logger::Notice << logprefix << "  " << header.first << ": (redacted)" << endl;
         }
         else {
@@ -463,6 +501,7 @@ void WebServer::logRequest(const HttpRequest& req, [[maybe_unused]] const ComboA
     else {
       req.d_slog->info(Logr::Info, "Request details", "getParams", Logging::IterLoggable(req.getvars.cbegin(), req.getvars.cend()),
                        "postParams", Logging::IterLoggable(req.postvars.cbegin(), req.postvars.cend()),
+                       "headers", IterLoggableRedacted(req.headers.cbegin(), req.headers.cend()),
                        "body", Logging::Loggable(req.body),
                        "address", Logging::Loggable(remote));
     }
