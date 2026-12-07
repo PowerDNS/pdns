@@ -38,7 +38,7 @@ Metrics Endpoint
 
 The webserver exposes a metrics-endpoint that follows the `prometheus exposition-format <https://github.com/prometheus/docs/blob/master/content/docs/instrumenting/exposition_formats.md>`_ on path ``/metrics``.
 
-The metrics listed are equivalent to the variables section on the index-page of the webserver (prefixed with ``pdns_auth_`` and replacing dashes with underscores).
+The metrics listed are equivalent to the variables section on the index-page of the webserver (prefixed with ``pdns_auth_`` and replacing dashes with underscores), plus the :ref:`Lua health check status <metrics-lua-health-checks>`.
 
 A simple ``GET`` request will return a response similar to the following:
 
@@ -300,6 +300,33 @@ Prometheus can then be configured to scrape metrics from this endpoint using a s
         - targets: ['pdns_auth_host:pdns_auth_ws_port'] 
 
 Further details can be gathered from the `prometheus docs <https://prometheus.io/docs/prometheus/latest/configuration/configuration/#scrape_config>`_.
+
+.. _metrics-lua-health-checks:
+
+Lua Health Check Status
+~~~~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 5.2.0
+
+In builds with :doc:`Lua record <../lua-records/index>` support, ``/metrics`` also contains the gauge ``pdns_auth_lua_health_check_status``, with one series per checked target::
+
+  # HELP pdns_auth_lua_health_check_status Status of Lua record health check targets (1=UP, 0=DOWN)
+  # TYPE pdns_auth_lua_health_check_status gauge
+  pdns_auth_lua_health_check_status{type="exturl",url="https://example.net/"} 1
+  pdns_auth_lua_health_check_status{type="http",address="192.0.2.2",url="https://example.com/"} 0
+  pdns_auth_lua_health_check_status{type="tcp",address="192.0.2.1",port="443"} 1
+
+Each series carries only the labels for its check type:
+
+* ``type``: ``tcp`` for :func:`ifportup`, ``http`` for :func:`ifurlup` and :func:`pickselfweighted`, ``exturl`` for :func:`ifurlextup`.
+* ``address``: the checked IP address, for ``tcp`` and ``http``.
+* ``port``: the checked port, for ``tcp``.
+* ``url``: the checked URL, verbatim from the record content, for ``http`` and ``exturl``.
+
+The value is the up/down status of the check.
+A target that fails fewer than ``minimumFailures`` times in a row reports as up.
+When several checks share the same labels but differ in other options, such as ``source``, ``headers`` or ``stringmatch``, the series is ``0`` if any of them is down.
+A target appears once its first check completes, and disappears at the first check after no record has used it for :ref:`setting-lua-health-checks-expire-delay`.
 
 
 Enabling the API
