@@ -800,7 +800,7 @@ public:
 
       libssl_set_alpn_select_callback(ctx, alpnServerSelectCallback, this);
 
-      if (!frontend.d_tlsConfig.d_keyLogFile.empty()) {
+      if (!frontend.d_tlsConfig.d_keyLogFile.empty() && !d_feContext->d_keyLogFile) {
         d_feContext->d_keyLogFile = libssl_set_key_log_file(ctx, frontend.d_tlsConfig.d_keyLogFile);
       }
     }
