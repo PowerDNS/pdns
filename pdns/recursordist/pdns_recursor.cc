@@ -2889,7 +2889,7 @@ unsigned int makeUDPServerSockets(deferredAdd_t& deferredAdds, Logr::log_t log, 
       }
     }
     if (::arg().mustDo("non-local-bind")) {
-      Utility::setBindAny(AF_INET6, socketFd);
+      Utility::setBindAny(address.sin4.sin_family, socketFd);
     }
 
     setCloseOnExec(socketFd);

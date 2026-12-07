@@ -1145,7 +1145,7 @@ unsigned int makeTCPServerSockets(deferredAdd_t& deferredAdds, std::set<int>& tc
 #endif
 
     if (::arg().mustDo("non-local-bind")) {
-      Utility::setBindAny(AF_INET, socketFd);
+      Utility::setBindAny(address.sin6.sin6_family, socketFd);
     }
 
     if (g_reusePort) {
