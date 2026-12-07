@@ -25,6 +25,7 @@ on:
       - '**/requirements.txt'
       - '**/Cargo.toml'
       - '**/Cargo.lock'
+      - '.clang-tidy.full'
   pull_request:
     paths:
       - '**.c'
@@ -48,6 +49,7 @@ on:
       - '**/requirements.txt'
       - '**/Cargo.toml'
       - '**/Cargo.lock'
+      - '.clang-tidy.full'
   schedule:
     - cron: '0 22 * * 2'
 
