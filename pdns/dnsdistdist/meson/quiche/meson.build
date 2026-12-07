@@ -18,9 +18,9 @@ if (opt_quic.allowed() or opt_doh3.allowed()) and opt_libquiche.allowed()
 
   if dep_libquiche.found()
     funcs = [
+      'quiche_config_set_curves_list',
       'quiche_conn_server_name',
       'quiche_conn_set_qlog_path',
-      'quiche_config_set_curves_list',
     ]
 
     foreach func: funcs
