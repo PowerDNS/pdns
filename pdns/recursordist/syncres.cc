@@ -4354,7 +4354,10 @@ static void processCNAMEChain(LWResult& lwr, const DNSName& qname, std::unordere
       lwr.d_isCNAMEAnswer = true;
     }
     // no need to check the whole CNAME chain if the query did not have the RD bit set, as we will discard all CNAMEs except the first one anyway
-    checkIfAnswerContainsRecordsExpandedFromAWildcard(lwr, qname, rdQuery ? allowed : std::unordered_set<DNSName>());
+    if (!rdQuery) {
+      allowed.clear();
+    }
+    checkIfAnswerContainsRecordsExpandedFromAWildcard(lwr, qname, allowed);
   }
   else {
     checkIfAnswerContainsRecordsExpandedFromAWildcard(lwr, qname, {});
