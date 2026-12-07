@@ -974,7 +974,7 @@ void IncomingHTTP2Connection::handleIncomingQuery(IncomingHTTP2Connection::Pendi
 
   /* the responses map can be updated at runtime, so we need to take a copy of
      the shared pointer, increasing the reference counter */
-  auto responsesMap = d_ci.cs->dohFrontend->d_responsesMap;
+  auto responsesMap = std::atomic_load_explicit(&d_ci.cs->dohFrontend->d_responsesMap, std::memory_order_acquire);
   if (responsesMap) {
     for (const auto& entry : *responsesMap) {
       if (entry->matches(query.d_path)) {

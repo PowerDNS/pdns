@@ -1937,6 +1937,95 @@ binds:
         self.assertEqual(receivedResponse, b"DoH query not allowed because of ACL")
 
 
+class TestDOHResponsesMapRuntimeUpdate(DNSDistDOHTest):
+    _consoleKey = DNSDistTest.generateConsoleKey()
+    _consoleKeyB64 = base64.b64encode(_consoleKey).decode("ascii")
+    _consolePort = pickAvailablePort()
+    _serverKey = "server.key"
+    _serverCert = "server.chain"
+    _serverName = "tls.tests.dnsdist.org"
+    _caCert = "ca.pem"
+    _dohServerPort = pickAvailablePort()
+    _dohBaseURL = "https://%s:%d/" % (_serverName, _dohServerPort)
+    _dohLibrary = "nghttp2"
+    _config_template = """
+    setKey("%s")
+    controlSocket("127.0.0.1:%d")
+
+    newServer{address="127.0.0.1:%d"}
+
+    addDOHLocal("127.0.0.1:%d", "%s", "%s", { "/coffee", "/tea" }, {library='%s'})
+    getDOHFrontend(0):setResponsesMap({newDOHResponseMapEntry('^/coffee$', 418, 'C0FFEE')})
+
+    -- the maintenance thread does no socket I/O, so TSan builds see an
+    -- unsynchronized update there racing with the queries
+    replaceMap = false
+    function maintenance()
+      if replaceMap then
+        getDOHFrontend(0):setResponsesMap({newDOHResponseMapEntry('^/tea$', 418, 'T3A')})
+      end
+    end
+    """
+    _config_params = [
+        "_consoleKeyB64",
+        "_consolePort",
+        "_testServerPort",
+        "_dohServerPort",
+        "_serverCert",
+        "_serverKey",
+        "_dohLibrary",
+    ]
+
+    def getMapResponse(self, path):
+        query = dns.message.make_query("responses-map.doh.tests.powerdns.com.", "A", "IN")
+        (_, receivedResponse) = self.sendDOHQuery(
+            self._dohServerPort,
+            self._serverName,
+            self._dohBaseURL + path,
+            query,
+            caFile=self._caCert,
+            useQueue=False,
+            rawResponse=True,
+        )
+        return (self._rcode, receivedResponse)
+
+    def checkPassthrough(self, path):
+        name = "responses-map.doh.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        query.id = 0
+        response = dns.message.make_response(query)
+        rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.A, "127.0.0.1")
+        response.answer.append(rrset)
+
+        (receivedQuery, receivedResponse) = self.sendDOHQuery(
+            self._dohServerPort,
+            self._serverName,
+            self._dohBaseURL + path,
+            query,
+            response=response,
+            caFile=self._caCert,
+        )
+        self.assertTrue(receivedQuery)
+        self.assertEqual(response, receivedResponse)
+
+    def testDOHResponsesMapRuntimeUpdate(self):
+        """
+        DOH: Responses map replaced at runtime
+        """
+        self.assertEqual(self.getMapResponse("coffee"), (418, b"C0FFEE"))
+        self.checkPassthrough("tea")
+
+        self.sendConsoleCommand("replaceMap = true")
+        # maintenance() runs once per second
+        for _ in range(30):
+            if self.getMapResponse("tea")[0] == 418:
+                break
+            time.sleep(0.1)
+
+        self.assertEqual(self.getMapResponse("tea"), (418, b"T3A"))
+        self.checkPassthrough("coffee")
+
+
 class DOHFrontendLimits(object):
     # this test suite uses a different responder port
     # because it uses a different health check configuration

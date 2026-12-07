@@ -2768,7 +2768,7 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
         newMap->push_back(entry.second);
       }
 
-      frontend->d_responsesMap = std::move(newMap);
+      std::atomic_store_explicit(&frontend->d_responsesMap, std::move(newMap), std::memory_order_release);
     }
   });
 #endif
@@ -2907,7 +2907,7 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
         newMap->push_back(entry.second);
       }
 
-      frontend->d_responsesMap = std::move(newMap);
+      std::atomic_store_explicit(&frontend->d_responsesMap, std::move(newMap), std::memory_order_release);
     }
   });
 
