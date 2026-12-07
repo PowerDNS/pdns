@@ -420,13 +420,15 @@ std::string Logging::IterLoggable<YaHTTP::strstr_map_t::const_iterator>::to_stri
 template <typename T>
 struct IterLoggableRedacted : public Logr::Loggable
 {
+  // NOLINTBEGIN(readability-identifier-length): don't change until Logger::IterLoggable is modified accordingly
   const T& _t1;
   const T& _t2;
   IterLoggableRedacted(const T& v1, const T& v2) :
     _t1(v1), _t2(v2)
   {
   }
-  std::string to_string() const;
+  // NOLINTEND(readability-identifier-length)
+  [[nodiscard]] std::string to_string() const override;
 };
 
 template <>
