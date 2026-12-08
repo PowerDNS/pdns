@@ -2547,8 +2547,15 @@ static void apiServerZoneDetailPUT(HttpRequest* req, HttpResponse* resp)
     zoneData.domainInfo.backend->startDomainModificationTransaction(zoneData.zoneName);
   }
 
-  // updateDomainSettingsFromDocument will rectify the zone and update SOA serial.
-  updateDomainSettingsFromDocument(zoneData.backend, zoneData.domainInfo, zoneData.zoneName, document, zoneWasModified, resp->d_slog);
+  try {
+    // updateDomainSettingsFromDocument will rectify the zone and update SOA serial.
+    updateDomainSettingsFromDocument(zoneData.backend, zoneData.domainInfo, zoneData.zoneName, document, zoneWasModified, resp->d_slog);
+  }
+  catch (...) {
+    zoneData.domainInfo.backend->abortTransaction();
+    throw;
+  }
+
   zoneData.domainInfo.backend->commitTransaction();
 
   purgeAuthCaches(zoneData.zoneName.operator const DNSName&().toString() + "$");
