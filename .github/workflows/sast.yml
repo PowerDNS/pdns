@@ -12,12 +12,6 @@ on:
 permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
   contents: read
 
-# clang-tidy fun:
-# We need to invoke clang-tidy from the correct directory, the one in which the product was compiled, so that we get the correct include paths.
-# This means the root for the auth, pdns/recursordist for the rec and pdns/dnsdistdist for dnsdist
-# It is important that files that are used by more than one product are processed by all the products using them
-# because they might have difference compilation flags.
-
 env:
   BUILDER_VERSION: '0.0.0-git1'
 
@@ -44,8 +38,8 @@ jobs:
       OPTIMIZATIONS: no
       # for clang-tidy only, not compilation
       CLANG_VERSION: '21'
-      REPO_HOME: ${{ github.workspace }}
       CARGO_USE_DEV: 1
+      REPO_HOME: ${{ github.workspace }}
       REF_NAME: ${{ github.ref_name }}
       COMMIT_HASH: ${{ github.sha }}
       WORKFLOW_REF: ${{ github.workflow_ref }}
@@ -76,7 +70,7 @@ jobs:
     - name: set up build
       uses: ./.github/actions/cache
       with:
-        cache-key-base: ${{ matrix.product }}-ccache-codeql
+        cache-key-base: ${{ matrix.product }}-ccache-sast
 
     # Auth
     ## Build auth
