@@ -78,3 +78,21 @@ def merge_replacement_files(tmpdir, mergefile):
     else:
         # Empty the file:
         open(mergefile, "w").close()
+
+
+def get_version(clang_tidy_binary, timeout=2.0):
+    command = [clang_tidy_binary, "--version"]
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    if timeout is not None:
+        watchdog = threading.Timer(timeout, proc.kill)
+        watchdog.start()
+
+    stdout, stderr = proc.communicate()
+    if proc.returncode != 0:
+        return "Unknown (" + stderr.decode("utf-8") + ")"
+    output = stdout.decode("utf-8")
+    for line in output.splitlines():
+        if "version" in line:
+            return line.strip()
+    return output

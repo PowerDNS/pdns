@@ -46,6 +46,10 @@ jobs:
       CLANG_VERSION: '21'
       REPO_HOME: ${{ github.workspace }}
       CARGO_USE_DEV: 1
+      REF_NAME: ${{ github.ref_name }}
+      COMMIT_HASH: ${{ github.sha }}
+      WORKFLOW_REF: ${{ github.workflow_ref }}
+      WORKFLOW_HASH: ${{ github.workflow_sha }}
 
     steps:
     - uses: PowerDNS/pdns/set-ubuntu-mirror@meta
@@ -103,7 +107,7 @@ jobs:
 
     - name: Generate SAST reports for auth
       if: matrix.product == 'auth'
-      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-auth-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-auth-report.yml --output-md-file $REPO_HOME/sast-auth-report.md
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-auth-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-auth-report.yml --output-md-file $REPO_HOME/sast-auth-report.md --build-id $REF_NAME --commit-hash $COMMIT_HASH --workflow-id $WORKFLOW_REF --workflow-hash $WORKFLOW_HASH --clang-tidy-binary clang-tidy-${CLANG_VERSION}
 
     # DNSdist
     ## build dnsdist
@@ -144,7 +148,7 @@ jobs:
 
     - name: Generate SAST reports for dnsdist
       if: matrix.product == 'dnsdist'
-      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-dnsdist-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-dnsdist-report.yml --output-md-file $REPO_HOME/sast-dnsdist-report.md
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-dnsdist-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-dnsdist-report.yml --output-md-file $REPO_HOME/sast-dnsdist-report.md --build-id $REF_NAME --commit-hash $COMMIT_HASH --workflow-id $WORKFLOW_REF --workflow-hash $WORKFLOW_HASH --clang-tidy-binary clang-tidy-${CLANG_VERSION}
 
     # Recursor
     ## build rec
@@ -182,7 +186,7 @@ jobs:
 
     - name: Generate SAST reports for recursor
       if: matrix.product == 'rec'
-      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-recursor-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-recursor-report.yml --output-md-file $REPO_HOME/sast-recursor-report.md
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-recursor-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-recursor-report.yml --output-md-file $REPO_HOME/sast-recursor-report.md --build-id $REF_NAME --commit-hash $COMMIT_HASH --workflow-id $WORKFLOW_REF --workflow-hash $WORKFLOW_HASH --clang-tidy-binary clang-tidy-${CLANG_VERSION}
 
     # Upload SAST reports
     - name: Upload reports
