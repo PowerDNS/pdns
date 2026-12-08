@@ -148,8 +148,9 @@ def main():
             print("## Source code identification\n", file=md_fp)
             if args.build_id:
                 print(f"- Source ID: {args.build_id}", file=md_fp)
-                if args.commit_hash:
-                    print(f"- Commit hash: {args.commit_hash}", file=md_fp)
+            if args.commit_hash:
+                print(f"- Commit hash: {args.commit_hash}", file=md_fp)
+            print("\n", file=md_fp)
 
         if args.workflow_id or args.workflow_hash:
             print("## Report provenance\n", file=md_fp)
@@ -157,10 +158,13 @@ def main():
                 print(f"- Workflow ID: {args.workflow_id}", file=md_fp)
             if args.workflow_hash:
                 print(f"- Workflow hash: {args.workflow_hash}", file=md_fp)
+            print("\n", file=md_fp)
 
         print("## Tooling information\n", file=md_fp)
         clang_tidy_version = clang_tidy_helpers.get_version(args.clang_tidy_binary)
         print(f"- clang-tidy: {clang_tidy_version}", file=md_fp)
+
+        print("\n", file=md_fp)
 
         for [name, entries] in issues.items():
             print(f"## {name}", file=md_fp)
