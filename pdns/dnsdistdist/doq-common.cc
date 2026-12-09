@@ -38,10 +38,7 @@
 
 namespace dnsdist::doq
 {
-
-static const std::string s_quicRetryTokenKey = dnsdist::crypto::authenticated::newKey(false);
-
-PacketBuffer mintToken(const PacketBuffer& dcid, const ComboAddress& peer)
+PacketBuffer mintToken(const std::string& retryTokenKey, const PacketBuffer& dcid, const ComboAddress& peer, time_t now)
 {
   try {
     dnsdist::crypto::authenticated::Nonce nonce;
@@ -49,7 +46,7 @@ PacketBuffer mintToken(const PacketBuffer& dcid, const ComboAddress& peer)
 
     const auto addrBytes = peer.toByteString();
     // this token will be valid for 60s
-    const uint64_t ttd = time(nullptr) + 60U;
+    const uint64_t ttd = static_cast<uint64_t>(now) + 60U;
     PacketBuffer plainTextToken;
     plainTextToken.reserve(sizeof(ttd) + addrBytes.size() + dcid.size());
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic)
@@ -57,7 +54,7 @@ PacketBuffer mintToken(const PacketBuffer& dcid, const ComboAddress& peer)
     plainTextToken.insert(plainTextToken.end(), addrBytes.begin(), addrBytes.end());
     plainTextToken.insert(plainTextToken.end(), dcid.begin(), dcid.end());
     //	NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-    const auto encryptedToken = dnsdist::crypto::authenticated::encryptSym(std::string_view(reinterpret_cast<const char*>(plainTextToken.data()), plainTextToken.size()), s_quicRetryTokenKey, nonce, false);
+    const auto encryptedToken = dnsdist::crypto::authenticated::encryptSym(std::string_view(reinterpret_cast<const char*>(plainTextToken.data()), plainTextToken.size()), retryTokenKey, nonce, false);
     // a bit sad, let's see if we can do better later
     PacketBuffer encryptedTokenPacket;
     encryptedTokenPacket.reserve(encryptedToken.size() + nonce.value.size());
@@ -66,15 +63,15 @@ PacketBuffer mintToken(const PacketBuffer& dcid, const ComboAddress& peer)
     return encryptedTokenPacket;
   }
   catch (const std::exception& exp) {
-    VERBOSESLOG(infolog("Error while minting DoH3 token: %s", exp.what()),
-                dnsdist::logging::getTopLogger("doh3")->error(Logr::Info, exp.what(), "Error while minting DoH3 token"));
+    VERBOSESLOG(infolog("Error while minting QUIC token: %s", exp.what()),
+                dnsdist::logging::getTopLogger("quic")->error(Logr::Info, exp.what(), "Error while minting QUIC token"));
     throw;
   }
 }
 
 void fillRandom(PacketBuffer& buffer, size_t size)
 {
-  buffer.reserve(size);
+  buffer.reserve(buffer.size() + size);
   while (size > 0) {
     buffer.insert(buffer.end(), dnsdist::getRandomValue(std::numeric_limits<uint8_t>::max()));
     --size;
@@ -91,13 +88,13 @@ std::optional<PacketBuffer> getCID()
 }
 
 // returns the original destination ID if the token is valid, nothing otherwise
-std::optional<PacketBuffer> validateToken(const PacketBuffer& token, const ComboAddress& peer)
+std::optional<PacketBuffer> validateToken(const std::string& retryTokenKey, const PacketBuffer& token, const ComboAddress& peer, time_t now)
 {
   try {
     dnsdist::crypto::authenticated::Nonce nonce;
     auto addrBytes = peer.toByteString();
-    const uint64_t now = time(nullptr);
-    const auto minimumSize = nonce.value.size() + sizeof(now) + addrBytes.size();
+    const auto nowU64 = static_cast<uint64_t>(now);
+    const auto minimumSize = nonce.value.size() + sizeof(nowU64) + addrBytes.size();
     if (token.size() <= minimumSize) {
       return std::nullopt;
     }
@@ -106,15 +103,15 @@ std::optional<PacketBuffer> validateToken(const PacketBuffer& token, const Combo
 
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     auto cipher = std::string_view(reinterpret_cast<const char*>(&token.at(nonce.value.size())), token.size() - nonce.value.size());
-    auto plainText = dnsdist::crypto::authenticated::decryptSym(cipher, s_quicRetryTokenKey, nonce, false);
+    auto plainText = dnsdist::crypto::authenticated::decryptSym(cipher, retryTokenKey, nonce, false);
 
-    if (plainText.size() <= sizeof(now) + addrBytes.size()) {
+    if (plainText.size() <= sizeof(nowU64) + addrBytes.size()) {
       return std::nullopt;
     }
 
     uint64_t ttd{0};
     memcpy(&ttd, plainText.data(), sizeof(ttd));
-    if (ttd < now) {
+    if (ttd < nowU64) {
       return std::nullopt;
     }
 
@@ -125,8 +122,8 @@ std::optional<PacketBuffer> validateToken(const PacketBuffer& token, const Combo
     return PacketBuffer(plainText.begin() + (sizeof(ttd) + addrBytes.size()), plainText.end());
   }
   catch (const std::exception& exp) {
-    VERBOSESLOG(infolog("Error while validating DoH3 token: %s", exp.what()),
-                dnsdist::logging::getTopLogger("doh3")->error(Logr::Info, exp.what(), "Error while validating DoH3 token"));
+    VERBOSESLOG(infolog("Error while validating QUIC token: %s", exp.what()),
+                dnsdist::logging::getTopLogger("quic")->error(Logr::Info, exp.what(), "Error while validating QUIC token"));
     return std::nullopt;
   }
 }
@@ -165,14 +162,14 @@ static void sendFromTo(Socket& sock, const ComboAddress& peer, const ComboAddres
   }
 }
 
-void handleStatelessRetry(Socket& sock, const PacketBuffer& clientConnID, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, uint32_t version, PacketBuffer& buffer, bool socketBoundToAny)
+void handleStatelessRetry(Socket& sock, const PacketBuffer& clientConnID, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, uint32_t version, const std::string& retryTokenKey, PacketBuffer& buffer, bool socketBoundToAny)
 {
   auto newServerConnID = getCID();
   if (!newServerConnID) {
     return;
   }
 
-  auto token = mintToken(serverConnID, peer);
+  auto token = mintToken(retryTokenKey, serverConnID, peer, time(nullptr));
 
   buffer.resize(MAX_DATAGRAM_SIZE);
   auto written = quiche_retry(clientConnID.data(), clientConnID.size(),
@@ -189,6 +186,73 @@ void handleStatelessRetry(Socket& sock, const PacketBuffer& clientConnID, const 
 
   buffer.resize(static_cast<size_t>(written));
   sendFromTo(sock, peer, localAddr, buffer, socketBoundToAny);
+}
+
+pdns::expected<PacketBuffer, std::string> computeResetToken(const PacketBuffer& resetKey, const PacketBuffer& connID)
+{
+  const auto* mdType = EVP_sha256();
+  if (mdType == nullptr) {
+    return pdns::unexpected<std::string>("Unable to create a HMAC-SHA256 context for QUIC reset token");
+  }
+
+  PacketBuffer buffer;
+  buffer.resize(EVP_MAX_MD_SIZE);
+  unsigned int written = 0;
+  const auto* out = HMAC(mdType, resetKey.data(), static_cast<int>(resetKey.size()), connID.data(), connID.size(), buffer.data(), &written);
+  if (out == nullptr || written == 0) {
+    return pdns::unexpected<std::string>("Error while computing HMAC-SHA256 for QUIC reset token");
+  }
+
+  if (written < dnsdist::doq::s_resetTokenBytes) {
+    return pdns::unexpected<std::string>("Output of HMAC-SHA256 is too short for QUIC reset token");
+  }
+
+  buffer.resize(dnsdist::doq::s_resetTokenBytes);
+  return buffer;
+}
+
+bool getStatelessResetPacket(const PacketBuffer& resetKey, const PacketBuffer& serverConnID, PacketBuffer& packet)
+{
+  auto resetToken = computeResetToken(resetKey, serverConnID);
+  if (!resetToken.has_value() || resetToken.value().size() != dnsdist::doq::s_resetTokenBytes) {
+    DEBUGLOG("invalid reset token size " << resetToken.value().size());
+    return false;
+  }
+
+  static constexpr size_t s_minUnpredictableBytes{5U};
+  // RFC9000 section 10.3.3: "An endpoint MUST ensure that every Stateless Reset that it sends is smaller than the packet that triggered it"
+  const auto initialSize = packet.size();
+  // RFC9000 section 10.3: "The resulting minimum size of 21 bytes does not guarantee that a Stateless Reset is difficult to distinguish
+  // from other packets if the recipient requires the use of a connection ID. To achieve that end, the endpoint SHOULD ensure that all
+  // packets it sends are at least 22 bytes longer than the minimum connection ID length that it requests the peer to include in its packets"
+  const size_t minPacketSize = s_minUnpredictableBytes + LOCAL_CONN_ID_LEN + 1U + dnsdist::doq::s_resetTokenBytes;
+  if (minPacketSize >= initialSize) {
+    DEBUGLOG("not sending reset packet larger than the initial packet size " << initialSize);
+    return false;
+  }
+
+  size_t newPacketSize = minPacketSize;
+  // RFC9000 section 10.3: "An endpoint that sends a Stateless Reset in response to a packet that is 43 bytes
+  // or shorter SHOULD send a Stateless Reset that is one byte shorter than the packet it responds to"
+  if (initialSize <= 43U) {
+    newPacketSize = initialSize - 1U;
+  }
+
+  packet.clear();
+  // RFC9000 section 10.3: "The remainder of the first byte and an arbitrary number of bytes following it are set to values that SHOULD be indistinguishable from random."
+  fillRandom(packet, newPacketSize - dnsdist::doq::s_resetTokenBytes);
+  // the first two bits at set to 1
+  packet.at(0) |= (1U << 6U);
+  packet.at(0) |= (1U << 7U);
+  packet.insert(packet.end(), resetToken.value().begin(), resetToken.value().end());
+  return true;
+}
+
+void sendStatelessReset(Socket& sock, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny, const PacketBuffer& resetKey)
+{
+  if (getStatelessResetPacket(resetKey, serverConnID, buffer)) {
+    sendFromTo(sock, peer, localAddr, buffer, socketBoundToAny);
+  }
 }
 
 void handleVersionNegotiation(Socket& sock, const PacketBuffer& clientConnID, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny)
@@ -288,12 +352,6 @@ void configureQuiche(QuicheConfig& config, const QuicheParams& params, bool isHT
 
   quiche_config_set_cc_algorithm_name(config.get(), params.d_ccAlgo.c_str());
 
-  {
-    PacketBuffer resetToken;
-    fillRandom(resetToken, 16);
-    quiche_config_set_stateless_reset_token(config.get(), resetToken.data());
-  }
-
 #if defined(HAVE_QUICHE_CONFIG_SET_CURVES_LIST)
   if (!params.d_tlsConfig.d_ecdheCurves.empty()) {
     auto res = quiche_config_set_curves_list(config.get(), params.d_tlsConfig.d_ecdheCurves.c_str());
@@ -309,7 +367,7 @@ bool recvAsync(Socket& socket, PacketBuffer& buffer, ComboAddress& clientAddr, C
   msghdr msgh{};
   iovec iov{};
   /* used by HarvestDestinationAddress */
-  cmsgbuf_aligned cbuf;
+  cmsgbuf_aligned cbuf{};
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
   fillMSGHdr(&msgh, &iov, &cbuf, sizeof(cbuf), reinterpret_cast<char*>(&buffer.at(0)), buffer.size(), &clientAddr);
 
@@ -411,6 +469,7 @@ QUICConnection::~QUICConnection()
   }
   catch (...) {
     /* in theory it might raise an exception, and we cannot allow it to be uncaught in a dtor */
+    ;
   }
 }
 
