@@ -483,3 +483,79 @@ void fillSOAData(const string& content, SOAData& soaData)
     throw PDNSException("exception parsing '" + content + "': " + exc.what());
   }
 }
+
+DomainTransactionGuard::~DomainTransactionGuard() noexcept
+{
+  if (d_active) {
+    try {
+      d_backend.abortTransaction();
+    }
+    catch (...) {
+      // There is not much we can do here (and the backend's logger is not
+      // a public field).
+      ;
+    }
+  }
+}
+
+bool DomainTransactionGuard::createDomain(const ZoneName& domain, const DomainInfo::DomainKind kind, const vector<ComboAddress>& primaries, const string& account, DomainInfo& info, bool startTransaction)
+{
+  bool success = d_backend.createDomain(domain, kind, primaries, account, info, startTransaction);
+  if (success) {
+    d_active = startTransaction;
+  }
+  else {
+    if (startTransaction) {
+      d_backend.abortTransaction();
+    }
+  }
+  return success;
+}
+
+bool DomainTransactionGuard::createSecondaryDomain(const string& ipaddr, const ZoneName& domain, const string& nameserver, const string& account, DomainInfo& info, bool startTransaction)
+{
+  bool success = d_backend.createSecondaryDomain(ipaddr, domain, nameserver, account, info, startTransaction);
+  if (success) {
+    d_active = startTransaction;
+  }
+  else {
+    if (startTransaction) {
+      d_backend.abortTransaction();
+    }
+  }
+  return success;
+}
+
+bool DomainTransactionGuard::startDomainModificationTransaction(const ZoneName& zone)
+{
+  d_active = d_backend.startDomainModificationTransaction(zone);
+  return d_active;
+}
+
+bool DomainTransactionGuard::startDomainReplacementTransaction(const ZoneName& zone, domainid_t domid)
+{
+  d_active = d_backend.startDomainReplacementTransaction(zone, domid);
+  return d_active;
+}
+
+bool DomainTransactionGuard::commitTransaction()
+{
+  bool success{false};
+  if (d_active) {
+    success = d_backend.commitTransaction();
+    if (success) {
+      d_active = false;
+    }
+  }
+  return success;
+}
+
+bool DomainTransactionGuard::abortTransaction()
+{
+  bool success{false};
+  if (d_active) {
+    success = d_backend.abortTransaction();
+    d_active = false;
+  }
+  return success;
+}

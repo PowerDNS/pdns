@@ -9,7 +9,6 @@
 ./pdns/auth-carbon.cc
 ./pdns/auth-packetcache.cc
 ./pdns/auth-packetcache.hh
-./pdns/auth-primarycommunicator.cc
 ./pdns/auth-querycache.cc
 ./pdns/auth-querycache.hh
 ./pdns/backends/gsql/gsqlbackend.cc
@@ -103,7 +102,6 @@
 ./pdns/resolver.cc
 ./pdns/resolver.hh
 ./pdns/responsestats-auth.cc
-./pdns/rfc2136handler.cc
 ./pdns/root-dnssec.hh
 ./pdns/saxfr.cc
 ./pdns/sdig.cc

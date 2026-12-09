@@ -1635,9 +1635,10 @@ static void apiZoneCryptokeysPostProcessing(ZoneData& zoneData, Logr::log_t slog
 
       zoneData.domainInfo.backend->getDomainMetadataOne(zoneData.zoneName, "SOA-EDIT-API", soa_edit_api_kind);
       zoneData.domainInfo.backend->getDomainMetadataOne(zoneData.zoneName, "SOA-EDIT", soa_edit_kind);
-      zoneData.domainInfo.backend->startDomainModificationTransaction(zoneData.zoneName);
+      DomainTransactionGuard guard(*zoneData.domainInfo.backend);
+      guard.startDomainModificationTransaction(zoneData.zoneName);
       updateZoneSerial(zoneData.domainInfo, soaData, soa_edit_api_kind, soa_edit_kind, slog);
-      zoneData.domainInfo.backend->commitTransaction();
+      guard.commitTransaction();
     }
   }
 }
@@ -2347,6 +2348,7 @@ static void apiServerZonesPOST(HttpRequest* req, HttpResponse* resp)
   // no going back after this
   // As we don't know which backend will get to create the zone yet, ask for
   // a domain transaction anyway, and we'll adjust our expectations after that.
+  // Also, we obviously can't use a DomainTransactionGuard here.
   bool success = backend.createDomain(zonename, kind.value_or(DomainInfo::Native), primaries.value_or(vector<ComboAddress>()), account.value_or(""), domainInfo, true /* startTransaction */);
   bool makeDomainTransaction = domainInfo.backend != nullptr && (domainInfo.backend->getCapabilities() & DNSBackend::CAP_DOMAIN_TRANSACTION) != 0;
   if (!success || domainInfo.backend == nullptr) { // if createDomain returns success, info.backend will never be nullptr, but this confuses static analyzers, hence the explicit check here
@@ -2468,6 +2470,7 @@ static void apiServerZoneDetailPUT(HttpRequest* req, HttpResponse* resp)
 
   // if records/comments are given, load, check and insert them
   std::vector<std::string> warnings;
+  DomainTransactionGuard guard(*zoneData.domainInfo.backend);
   if (rrsets.is_array()) {
     zoneWasModified = true;
     bool haveSoa = false;
@@ -2528,7 +2531,7 @@ static void apiServerZoneDetailPUT(HttpRequest* req, HttpResponse* resp)
       return;
     }
 
-    zoneData.domainInfo.backend->startDomainReplacementTransaction(zoneData.zoneName, zoneData.domainInfo.id);
+    guard.startDomainReplacementTransaction(zoneData.zoneName, zoneData.domainInfo.id);
     for (auto& resourceRecord : new_records) {
       resourceRecord.domain_id = static_cast<int>(zoneData.domainInfo.id);
       zoneData.domainInfo.backend->feedRecord(resourceRecord, DNSName());
@@ -2544,19 +2547,13 @@ static void apiServerZoneDetailPUT(HttpRequest* req, HttpResponse* resp)
   }
   else {
     // avoid deleting current zone contents
-    zoneData.domainInfo.backend->startDomainModificationTransaction(zoneData.zoneName);
+    guard.startDomainModificationTransaction(zoneData.zoneName);
   }
 
-  try {
-    // updateDomainSettingsFromDocument will rectify the zone and update SOA serial.
-    updateDomainSettingsFromDocument(zoneData.backend, zoneData.domainInfo, zoneData.zoneName, document, zoneWasModified, resp->d_slog);
-  }
-  catch (...) {
-    zoneData.domainInfo.backend->abortTransaction();
-    throw;
-  }
+  // updateDomainSettingsFromDocument will rectify the zone and update SOA serial.
+  updateDomainSettingsFromDocument(zoneData.backend, zoneData.domainInfo, zoneData.zoneName, document, zoneWasModified, resp->d_slog);
 
-  zoneData.domainInfo.backend->commitTransaction();
+  guard.commitTransaction();
 
   purgeAuthCaches(zoneData.zoneName.operator const DNSName&().toString() + "$");
 
@@ -2583,20 +2580,14 @@ static void apiServerZoneDetailDELETE(HttpRequest* req, HttpResponse* resp)
 
   // delete domain
 
-  zoneData.domainInfo.backend->startDomainModificationTransaction(zoneData.zoneName);
-  try {
-    if (!zoneData.domainInfo.backend->deleteDomain(zoneData.zoneName)) {
-      throw ApiException("Deleting domain '" + zoneData.zoneName.toString() + "' failed: backend delete failed/unsupported");
-    }
-
-    zoneData.domainInfo.backend->commitTransaction();
-
-    g_zoneCache.remove(zoneData.zoneName);
+  DomainTransactionGuard guard(*zoneData.domainInfo.backend);
+  guard.startDomainModificationTransaction(zoneData.zoneName);
+  if (!zoneData.domainInfo.backend->deleteDomain(zoneData.zoneName)) {
+    throw ApiException("Deleting domain '" + zoneData.zoneName.toString() + "' failed: backend delete failed/unsupported");
   }
-  catch (...) {
-    zoneData.domainInfo.backend->abortTransaction();
-    throw;
-  }
+  guard.commitTransaction();
+
+  g_zoneCache.remove(zoneData.zoneName);
 
   // clear caches
   DNSSECKeeper::clearCaches(zoneData.zoneName);
@@ -2994,165 +2985,160 @@ static void patchZone(UeberBackend& backend, const ZoneName& zonename, DomainInf
 {
   std::vector<std::string> warnings;
   bool madeAnyChanges{false};
-  domainInfo.backend->startDomainModificationTransaction(zonename);
-  try {
-    soaEditSettings soa;
-    domainInfo.backend->getDomainMetadataOne(zonename, "SOA-EDIT-API", soa.edit_api_kind);
-    domainInfo.backend->getDomainMetadataOne(zonename, "SOA-EDIT", soa.edit_kind);
-    bool allowUnderscores = areUnderscoresAllowed(zonename, *domainInfo.backend);
+  DomainTransactionGuard guard(*domainInfo.backend);
+  guard.startDomainModificationTransaction(zonename);
 
-    // For PRUNE and EXTEND operations, we are not being passed the complete
-    // RRset, and will need to fetch it from the backend. But we may have
-    // processed a DELETE or REPLACE operation for the same RRset first, in
-    // which case we can't assume querying the backend will be consistent with
-    // the results of that last operation, since we are within a not committed
-    // yet transaction.
-    // To be sure to work on consistent contents, without having to rely upon
-    // specific backend behaviour, we will need to cache the RRset values
-    // in this routine, but we only need to do that for RRset which are
-    // subject to both PRUNE/EXTEND and DELETE/REPLACE operation.
-    // That first pass over the change requests computes this (and also
-    // performs basic validation).
-    using key = std::pair<DNSName, QType>;
-    std::map<key, unsigned int> changes;
-    for (const auto& rrset : rrsets) {
-      string changetype = toUpper(stringFromJson(rrset, "changetype"));
-      auto operationType = validateChangeType(changetype);
-      DNSName qname;
-      QType qtype;
-      parseRecordNameAndType(rrset, qname, qtype);
+  soaEditSettings soa;
+  domainInfo.backend->getDomainMetadataOne(zonename, "SOA-EDIT-API", soa.edit_api_kind);
+  domainInfo.backend->getDomainMetadataOne(zonename, "SOA-EDIT", soa.edit_kind);
+  bool allowUnderscores = areUnderscoresAllowed(zonename, *domainInfo.backend);
 
-      if (operationType != DELETE) {
-        if (domainInfo.kind == DomainInfo::Consumer) {
-          // Allow deleting all RRsets, just not modifying them.
-          throw ApiException("Modifying RRsets in Consumer zones is unsupported");
-        }
+  // For PRUNE and EXTEND operations, we are not being passed the complete
+  // RRset, and will need to fetch it from the backend. But we may have
+  // processed a DELETE or REPLACE operation for the same RRset first, in
+  // which case we can't assume querying the backend will be consistent with
+  // the results of that last operation, since we are within a not committed
+  // yet transaction.
+  // To be sure to work on consistent contents, without having to rely upon
+  // specific backend behaviour, we will need to cache the RRset values
+  // in this routine, but we only need to do that for RRset which are
+  // subject to both PRUNE/EXTEND and DELETE/REPLACE operation.
+  // That first pass over the change requests computes this (and also
+  // performs basic validation).
+  using key = std::pair<DNSName, QType>;
+  std::map<key, unsigned int> changes;
+  for (const auto& rrset : rrsets) {
+    string changetype = toUpper(stringFromJson(rrset, "changetype"));
+    auto operationType = validateChangeType(changetype);
+    DNSName qname;
+    QType qtype;
+    parseRecordNameAndType(rrset, qname, qtype);
 
-        // We intentionally do not perform this check for DELETE, as it can be
-        // used as a poor man's way to "fix" out-of-zone records.
-        if (!qname.isPartOf(zonename)) {
-          throw ApiException("RRset " + qname.toString() + " IN " + qtype.toString() + ": Name is out of zone");
-        }
+    if (operationType != DELETE) {
+      if (domainInfo.kind == DomainInfo::Consumer) {
+        // Allow deleting all RRsets, just not modifying them.
+        throw ApiException("Modifying RRsets in Consumer zones is unsupported");
       }
 
-      // At this point, we store a bitmask of the operations which will need
-      // to be performed.
-      unsigned int newOperation = 1U << operationType;
-      key currentKey{qname, qtype};
-      if (auto iter = changes.find(currentKey); iter != changes.end()) {
-        auto operations = iter->second;
-        // Only allow one DELETE or REPLACE operation per RRset. On the other
-        // hand, it makes sense to allow multiple PRUNE or EXTEND, since the
-        // individual records they'll concern might differ.
-        if (operationType == DELETE || operationType == REPLACE) {
-          if ((operations & newOperation) != 0) {
-            throw ApiException("Duplicate RRset " + qname.toString() + " IN " + qtype.toString() + " with changetype: " + changetype);
-          }
-        }
-        changes.insert_or_assign(currentKey, operations | newOperation);
-      }
-      else {
-        changes.insert({currentKey, newOperation});
+      // We intentionally do not perform this check for DELETE, as it can be
+      // used as a poor man's way to "fix" out-of-zone records.
+      if (!qname.isPartOf(zonename)) {
+        throw ApiException("RRset " + qname.toString() + " IN " + qtype.toString() + ": Name is out of zone");
       }
     }
 
-    // In this second pass, we will process the changes and maintain a cache
-    // of the RRset subject to PRUNE/EXTEND operations.
-    std::map<key, std::vector<DNSResourceRecord>> cache;
-    for (const auto& container : rrsets) {
-      string changetype = toUpper(stringFromJson(container, "changetype"));
-      auto operationType = validateChangeType(changetype);
-      DNSName qname;
-      QType qtype;
-      parseRecordNameAndType(container, qname, qtype);
-
-      key currentKey{qname, qtype};
-      bool cacheNeeded{false};
-      if (auto iter = changes.find(currentKey); iter != changes.end()) {
-        auto operations = iter->second;
-        cacheNeeded = (operations & ((1U << PRUNE) | (1U << EXTEND))) != 0;
-      }
-
-      applyResult result{ABORT};
-      std::vector<DNSResourceRecord> rrset;
-      switch (operationType) {
-      case DELETE:
-        result = applyDelete(domainInfo, qname, qtype, cacheNeeded, rrset);
-        break;
-      case REPLACE:
-        result = applyReplace(domainInfo, zonename, container, qname, qtype, allowUnderscores, soa, resp, cacheNeeded, rrset, warnings, strict);
-        break;
-      case PRUNE:
-      case EXTEND:
-        // First, obtain the current RRset, either from the backend or from
-        // our local cache if we already did some operations.
-        if (const auto iter = cache.find(currentKey); iter != cache.end()) {
-          rrset = std::move(iter->second);
+    // At this point, we store a bitmask of the operations which will need
+    // to be performed.
+    unsigned int newOperation = 1U << operationType;
+    key currentKey{qname, qtype};
+    if (auto iter = changes.find(currentKey); iter != changes.end()) {
+      auto operations = iter->second;
+      // Only allow one DELETE or REPLACE operation per RRset. On the other
+      // hand, it makes sense to allow multiple PRUNE or EXTEND, since the
+      // individual records they'll concern might differ.
+      if (operationType == DELETE || operationType == REPLACE) {
+        if ((operations & newOperation) != 0) {
+          throw ApiException("Duplicate RRset " + qname.toString() + " IN " + qtype.toString() + " with changetype: " + changetype);
         }
-        else {
-          DNSResourceRecord record;
-          domainInfo.backend->lookup(qtype, qname, domainInfo.id);
-          while (domainInfo.backend->get(record)) {
-            rrset.emplace_back(record);
-          }
-        }
-        result = applyPruneOrExtend(domainInfo, zonename, container, qname, qtype, allowUnderscores, soa, resp, operationType, rrset, warnings, strict);
-        break;
       }
-      if (result == ABORT) {
-        // Proper error response has been set up, no need to do anything further.
-        domainInfo.backend->abortTransaction();
-        return;
-      }
-      if (result == SUCCESS) {
-        madeAnyChanges = true;
-      }
-      // Update RRset cache if needed.
-      if (cacheNeeded) {
-        cache.insert_or_assign(currentKey, std::move(rrset));
-      }
+      changes.insert_or_assign(currentKey, operations | newOperation);
     }
-    cache.clear();
-
-    if (madeAnyChanges) {
-      SOAData soaData;
-      bool zone_disabled = (!backend.getSOAUncached(zonename, soaData));
-
-      // edit SOA (if needed)
-      if (!zone_disabled && !soa.edit_api_kind.empty() && !soa.edit_done) {
-        // return old serial in headers, before changing it
-        resp->headers["X-PDNS-Old-Serial"] = std::to_string(soaData.serial);
-
-        updateZoneSerial(domainInfo, soaData, soa.edit_api_kind, soa.edit_kind, resp->d_slog);
-
-        // return new serial in headers
-        resp->headers["X-PDNS-New-Serial"] = std::to_string(soaData.serial);
-      }
-
-      // Rectify
-      DNSSECKeeper dnssecKeeper(resp->d_slog, &backend);
-      if (!zone_disabled && !dnssecKeeper.isPresigned(zonename) && isZoneApiRectifyEnabled(domainInfo)) {
-        string info;
-        string error_msg;
-        if (!dnssecKeeper.rectifyZone(zonename, error_msg, info, false)) {
-          throw ApiException("Failed to rectify '" + zonename.toString() + "' " + error_msg);
-        }
-      }
+    else {
+      changes.insert({currentKey, newOperation});
     }
   }
-  catch (...) {
-    domainInfo.backend->abortTransaction();
-    throw;
+
+  // In this second pass, we will process the changes and maintain a cache
+  // of the RRset subject to PRUNE/EXTEND operations.
+  std::map<key, std::vector<DNSResourceRecord>> cache;
+  for (const auto& container : rrsets) {
+    string changetype = toUpper(stringFromJson(container, "changetype"));
+    auto operationType = validateChangeType(changetype);
+    DNSName qname;
+    QType qtype;
+    parseRecordNameAndType(container, qname, qtype);
+
+    key currentKey{qname, qtype};
+    bool cacheNeeded{false};
+    if (auto iter = changes.find(currentKey); iter != changes.end()) {
+      auto operations = iter->second;
+      cacheNeeded = (operations & ((1U << PRUNE) | (1U << EXTEND))) != 0;
+    }
+
+    applyResult result{ABORT};
+    std::vector<DNSResourceRecord> rrset;
+    switch (operationType) {
+    case DELETE:
+      result = applyDelete(domainInfo, qname, qtype, cacheNeeded, rrset);
+      break;
+    case REPLACE:
+      result = applyReplace(domainInfo, zonename, container, qname, qtype, allowUnderscores, soa, resp, cacheNeeded, rrset, warnings, strict);
+      break;
+    case PRUNE:
+    case EXTEND:
+      // First, obtain the current RRset, either from the backend or from
+      // our local cache if we already did some operations.
+      if (const auto iter = cache.find(currentKey); iter != cache.end()) {
+        rrset = std::move(iter->second);
+      }
+      else {
+        DNSResourceRecord record;
+        domainInfo.backend->lookup(qtype, qname, domainInfo.id);
+        while (domainInfo.backend->get(record)) {
+          rrset.emplace_back(record);
+        }
+      }
+      result = applyPruneOrExtend(domainInfo, zonename, container, qname, qtype, allowUnderscores, soa, resp, operationType, rrset, warnings, strict);
+      break;
+    }
+    if (result == ABORT) {
+      // Proper error response has been set up, no need to do anything further.
+      return;
+    }
+    if (result == SUCCESS) {
+      madeAnyChanges = true;
+    }
+    // Update RRset cache if needed.
+    if (cacheNeeded) {
+      cache.insert_or_assign(currentKey, std::move(rrset));
+    }
+  }
+  cache.clear();
+
+  if (madeAnyChanges) {
+    SOAData soaData;
+    bool zone_disabled = (!backend.getSOAUncached(zonename, soaData));
+
+    // edit SOA (if needed)
+    if (!zone_disabled && !soa.edit_api_kind.empty() && !soa.edit_done) {
+      // return old serial in headers, before changing it
+      resp->headers["X-PDNS-Old-Serial"] = std::to_string(soaData.serial);
+
+      updateZoneSerial(domainInfo, soaData, soa.edit_api_kind, soa.edit_kind, resp->d_slog);
+
+      // return new serial in headers
+      resp->headers["X-PDNS-New-Serial"] = std::to_string(soaData.serial);
+    }
+
+    // Rectify
+    DNSSECKeeper dnssecKeeper(resp->d_slog, &backend);
+    if (!zone_disabled && !dnssecKeeper.isPresigned(zonename) && isZoneApiRectifyEnabled(domainInfo)) {
+      string info;
+      string error_msg;
+      if (!dnssecKeeper.rectifyZone(zonename, error_msg, info, false)) {
+        throw ApiException("Failed to rectify '" + zonename.toString() + "' " + error_msg);
+      }
+    }
   }
 
   if (madeAnyChanges) {
-    domainInfo.backend->commitTransaction();
+    guard.commitTransaction();
 
     DNSSECKeeper::clearCaches(zonename);
     purgeAuthCaches(zonename.operator const DNSName&().toString() + "$");
   }
   else {
-    domainInfo.backend->abortTransaction();
+    guard.abortTransaction();
   }
 
   if (!warnings.empty()) {
