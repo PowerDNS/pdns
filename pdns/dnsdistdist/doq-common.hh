@@ -39,6 +39,8 @@
 
 namespace dnsdist::doq
 {
+static constexpr size_t s_resetTokenBytes{16U};
+
 using QuicheConnection = std::unique_ptr<quiche_conn, decltype(&quiche_conn_free)>;
 using QuicheHTTP3Connection = std::unique_ptr<quiche_h3_conn, decltype(&quiche_h3_conn_free)>;
 using QuicheConfig = std::shared_ptr<quiche_config>;
@@ -53,6 +55,7 @@ struct QuicheParams
   uint64_t d_maxInFlight{100};
   std::string d_ccAlgo{"cubic"};
   std::string d_alpn;
+  PacketBuffer d_resetKey;
 };
 
 class QUICConnection
@@ -111,16 +114,17 @@ static constexpr std::array<uint8_t, 3> DOH3_ALPN{'\x02', 'h', '3'};
 
 void fillRandom(PacketBuffer& buffer, size_t size);
 std::optional<PacketBuffer> getCID();
+pdns::expected<PacketBuffer, std::string> computeResetToken(const PacketBuffer& resetKey, const PacketBuffer& connID);
 PacketBuffer mintToken(const PacketBuffer& dcid, const ComboAddress& peer);
 std::optional<PacketBuffer> validateToken(const PacketBuffer& token, const ComboAddress& peer);
 void handleStatelessRetry(Socket& sock, const PacketBuffer& clientConnID, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, uint32_t version, PacketBuffer& buffer, bool socketBoundToAny);
+void sendStatelessReset(Socket& sock, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny, const PacketBuffer& resetKey);
 void handleVersionNegotiation(Socket& sock, const PacketBuffer& clientConnID, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny);
 void flushEgress(Socket& sock, QuicheConnection& conn, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny);
 void configureQuiche(QuicheConfig& config, const QuicheParams& params, bool isHTTP);
 bool recvAsync(Socket& socket, PacketBuffer& buffer, ComboAddress& clientAddr, ComboAddress& localAddr);
 std::string getSNIFromQuicheConnection(const QuicheConnection& conn);
 void configureQLog(const QuicheConnection& conn, const std::string& qLogDir, const ComboAddress& peer);
-};
 
 template <class QUICConnection>
 void flushStalledResponses(QUICConnection& conn)
@@ -147,4 +151,37 @@ void flushStalledResponses(QUICConnection& conn)
   }
 }
 
+template <class QUICServerConfig>
+QuicheConnection createQuicheConnection(QUICServerConfig& config, const PacketBuffer& serverSideID, const PacketBuffer& originalDestinationID, const ComboAddress& peer, const ComboAddress& localAddr)
+{
+  auto quicheConfig = std::atomic_load_explicit(&config.config, std::memory_order_acquire);
+  auto resetToken = computeResetToken(config.df->d_quicheParams.d_resetKey, serverSideID);
+  if (resetToken.has_value() && resetToken.value().size() == dnsdist::doq::s_resetTokenBytes) {
+    quiche_config_set_stateless_reset_token(quicheConfig.get(), resetToken.value().data());
+  }
+
+  auto quicheConn = QuicheConnection(quiche_accept(serverSideID.data(), serverSideID.size(),
+                                                   originalDestinationID.data(), originalDestinationID.size(),
+                                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+                                                   reinterpret_cast<const struct sockaddr*>(&localAddr),
+                                                   localAddr.getSocklen(),
+                                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+                                                   reinterpret_cast<const struct sockaddr*>(&peer),
+                                                   peer.getSocklen(),
+                                                   quicheConfig.get()),
+                                     quiche_conn_free);
+
+  if (config.df && !config.df->d_quicheParams.d_keyLogFile.empty()) {
+    quiche_conn_set_keylog_path(quicheConn.get(), config.df->d_quicheParams.d_keyLogFile.c_str());
+  }
+
+#ifdef HAVE_QUICHE_CONN_SET_QLOG_PATH
+  if (config.df && !config.df->d_quicheParams.d_qLogDir.empty()) {
+    configureQLog(quicheConn, config.df->d_quicheParams.d_qLogDir, peer);
+  }
+#endif
+  return quicheConn;
+}
+
+}
 #endif

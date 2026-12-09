@@ -290,6 +290,12 @@ void DOQFrontend::setup()
   d_quicheParams.d_alpn = std::string(DOQ_ALPN.begin(), DOQ_ALPN.end());
   configureQuiche(config, d_quicheParams, false);
   d_server_config = std::make_unique<DOQServerConfig>(std::move(config), d_internalPipeBufferSize);
+
+  if (d_quicheParams.d_resetKey.empty()) {
+    /* use the same size as the final reset token */
+    d_quicheParams.d_resetKey.resize(dnsdist::doq::s_resetTokenBytes);
+    fillRandom(d_quicheParams.d_resetKey, dnsdist::doq::s_resetTokenBytes);
+  }
 }
 
 void DOQFrontend::reloadCertificates()
@@ -329,28 +335,8 @@ static void sendBackDOQUnit(DOQUnitUniquePtr&& unit, const char* description)
 
 static std::optional<std::reference_wrapper<Connection>> createConnection(DOQServerConfig& config, const PacketBuffer& serverSideID, const PacketBuffer& originalDestinationID, const ComboAddress& peer, const ComboAddress& localAddr)
 {
+  auto quicheConn = dnsdist::doq::createQuicheConnection(config, serverSideID, originalDestinationID, peer, localAddr);
   auto quicheConfig = std::atomic_load_explicit(&config.config, std::memory_order_acquire);
-  auto quicheConn = QuicheConnection(quiche_accept(serverSideID.data(), serverSideID.size(),
-                                                   originalDestinationID.data(), originalDestinationID.size(),
-                                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-                                                   reinterpret_cast<const struct sockaddr*>(&localAddr),
-                                                   localAddr.getSocklen(),
-                                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-                                                   reinterpret_cast<const struct sockaddr*>(&peer),
-                                                   peer.getSocklen(),
-                                                   quicheConfig.get()),
-                                     quiche_conn_free);
-
-  if (config.df && !config.df->d_quicheParams.d_keyLogFile.empty()) {
-    quiche_conn_set_keylog_path(quicheConn.get(), config.df->d_quicheParams.d_keyLogFile.c_str());
-  }
-
-#ifdef HAVE_QUICHE_CONN_SET_QLOG_PATH
-  if (config.df && !config.df->d_quicheParams.d_qLogDir.empty()) {
-    configureQLog(quicheConn, config.df->d_quicheParams.d_qLogDir, peer);
-  }
-#endif
-
   auto conn = Connection(*config.clientState, peer, localAddr, std::move(quicheConfig), std::move(quicheConn));
   gettimeofday(&conn.d_connectionStartTime, nullptr);
   auto pair = config.d_connections.emplace(serverSideID, std::move(conn));
@@ -715,6 +701,7 @@ static void handleSocketReadable(DOQFrontend& frontend, ClientState& clientState
       DEBUGLOG("Connection not found");
       if (type != static_cast<uint8_t>(DOQ_Packet_Types::QUIC_PACKET_TYPE_INITIAL)) {
         DEBUGLOG("Packet is not initial");
+        sendStatelessReset(sock, serverConnID, client, localAddr, buffer, clientState.local.isUnspecified(), frontend.d_quicheParams.d_resetKey);
         continue;
       }
 

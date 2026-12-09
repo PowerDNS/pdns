@@ -38,7 +38,6 @@
 
 namespace dnsdist::doq
 {
-
 static const std::string s_quicRetryTokenKey = dnsdist::crypto::authenticated::newKey(false);
 
 PacketBuffer mintToken(const PacketBuffer& dcid, const ComboAddress& peer)
@@ -191,6 +190,67 @@ void handleStatelessRetry(Socket& sock, const PacketBuffer& clientConnID, const 
   sendFromTo(sock, peer, localAddr, buffer, socketBoundToAny);
 }
 
+pdns::expected<PacketBuffer, std::string> computeResetToken(const PacketBuffer& resetKey, const PacketBuffer& connID)
+{
+  const auto* mdType = EVP_sha256();
+  if (mdType == nullptr) {
+    return pdns::unexpected<std::string>("Unable to create a HMAC-SHA256 context for QUIC reset token");
+  }
+
+  PacketBuffer buffer;
+  buffer.resize(EVP_MAX_MD_SIZE);
+  unsigned int written = 0;
+  const auto* out = HMAC(mdType, resetKey.data(), static_cast<int>(resetKey.size()), connID.data(), connID.size(), buffer.data(), &written);
+  if (out == nullptr || written == 0) {
+    return pdns::unexpected<std::string>("Error while computing HMAC-SHA256 for QUIC reset token");
+  }
+
+  if (written < dnsdist::doq::s_resetTokenBytes) {
+    return pdns::unexpected<std::string>("Output of HMAC-SHA256 is too short for QUIC reset token");
+  }
+
+  buffer.resize(dnsdist::doq::s_resetTokenBytes);
+  return buffer;
+}
+
+void sendStatelessReset(Socket& sock, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny, const PacketBuffer& resetKey)
+{
+  auto resetToken = computeResetToken(resetKey, serverConnID);
+  if (!resetToken.has_value() || resetToken.value().size() != dnsdist::doq::s_resetTokenBytes) {
+    DEBUGLOG("invalid reset token size " << resetToken.value().size());
+    return;
+  }
+
+  static constexpr size_t s_minUnpredictableBytes{5U};
+  // RFC9000 section 10.3.3: "An endpoint MUST ensure that every Stateless Reset that it sends is smaller than the packet that triggered it"
+  const auto initialSize = buffer.size();
+  // RFC9000 section 10.3: "The resulting minimum size of 21 bytes does not guarantee that a Stateless Reset is difficult to distinguish
+  // from other packets if the recipient requires the use of a connection ID. To achieve that end, the endpoint SHOULD ensure that all
+  // packets it sends are at least 22 bytes longer than the minimum connection ID length that it requests the peer to include in its packets"
+  const size_t minPacketSize = s_minUnpredictableBytes + LOCAL_CONN_ID_LEN + 1U + dnsdist::doq::s_resetTokenBytes;
+  if (minPacketSize >= initialSize) {
+    DEBUGLOG("not sending reset packet larger than the initial packet size " << initialSize);
+    return;
+  }
+
+  size_t newPacketSize = minPacketSize;
+  // RFC9000 section 10.3: "An endpoint that sends a Stateless Reset in response to a packet that is 43 bytes
+  // or shorter SHOULD send a Stateless Reset that is one byte shorter than the packet it responds to"
+  if (initialSize <= 43U) {
+    newPacketSize = initialSize - 1U;
+  }
+
+  buffer.resize(newPacketSize - dnsdist::doq::s_resetTokenBytes);
+  // RFC9000 section 10.3: "The remainder of the first byte and an arbitrary number of bytes following it are set to values that SHOULD be indistinguishable from random."
+  fillRandom(buffer, newPacketSize - dnsdist::doq::s_resetTokenBytes);
+  // the first two bits at set to 1
+  buffer.at(0) |= (1 << 7);
+  buffer.at(0) |= (1 << 8);
+  buffer.insert(buffer.end(), resetToken.value().begin(), resetToken.value().end());
+
+  sendFromTo(sock, peer, localAddr, buffer, socketBoundToAny);
+}
+
 void handleVersionNegotiation(Socket& sock, const PacketBuffer& clientConnID, const PacketBuffer& serverConnID, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny)
 {
   buffer.resize(MAX_DATAGRAM_SIZE);
@@ -291,7 +351,6 @@ void configureQuiche(QuicheConfig& config, const QuicheParams& params, bool isHT
   {
     PacketBuffer resetToken;
     fillRandom(resetToken, 16);
-    quiche_config_set_stateless_reset_token(config.get(), resetToken.data());
   }
 
 #if defined(HAVE_QUICHE_CONFIG_SET_CURVES_LIST)

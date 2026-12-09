@@ -185,6 +185,7 @@ Listen Sockets
      ``customResponseHeaders`` option added.
      ``maxInFlight`` now defaults to ``100`` instead of ``65535`` previously.
      ``sendCacheControlHeaders`` option added.
+     ``resetKey`` option added.
 
   Listen on the specified address and UDP port for incoming DNS over HTTP3 connections, presenting the specified X.509 certificate. See :doc:`../advanced/tls-certificates-management` for details about the handling of TLS certificates and keys.
   More information is available in :doc:`../guides/dns-over-http3`.
@@ -210,6 +211,7 @@ Listen Sockets
   * ``customResponseHeaders={}``: table - Set custom HTTP header(s) returned by dnsdist.
   * ``ecdheCurves``: str - The curves to use with TLS 1.3, in OpenSSL format (see ``openssl list -tls1_3 -tls-groups``). Requires Quiche >= 0.30.0.
   * ``sendCacheControlHeaders``: bool - Whether to parse the response to find the lowest TTL and set a HTTP Cache-Control header accordingly. Default is true.
+  * ``resetKey``: str - The key used to derive stateless reset tokens. This key should be same on all anycast instances of DNSdist to prevent issues where a client routed to a different instance cannot understand a stateless reset message.
 
 .. function:: addDOQLocal(address, certFile(s), keyFile(s) [, options])
 
@@ -222,6 +224,7 @@ Listen Sockets
      ``padResponses`` and ``ecdheCurves`` options added.
      ``qLogDir`` option added.
      ``maxInFlight`` now defaults to ``100`` instead of ``65535`` previously.
+     ``resetKey`` option added.
 
   Listen on the specified address and UDP port for incoming DNS over QUIC connections, presenting the specified X.509 certificate.
   See :doc:`../advanced/tls-certificates-management` for details about the handling of TLS certificates and keys.
@@ -246,6 +249,7 @@ Listen Sockets
   * ``padResponses``: bool - Whether to pad DNS responses as specified in RFC 7830. Default is ``false``, meaning responses are not padded.
   * ``qLogDir``: str - Path to directory to store QLOG (QUIC logs) files in. By default QLOG is disabled.
   * ``ecdheCurves``: str - The curves to use with TLS 1.3, in OpenSSL format (see ``openssl list -tls1_3 -tls-groups``). Requires Quiche >= 0.30.0.
+  * ``resetKey``: str - The key used to derive stateless reset tokens. This key should be same on all anycast instances of DNSdist to prevent issues where a client routed to a different instance cannot understand a stateless reset message.
 
 .. function:: addTLSLocal(address, certFile(s), keyFile(s) [, options])
 
