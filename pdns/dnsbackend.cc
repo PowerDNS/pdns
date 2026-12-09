@@ -484,10 +484,17 @@ void fillSOAData(const string& content, SOAData& soaData)
   }
 }
 
-DomainTransactionGuard::~DomainTransactionGuard()
+DomainTransactionGuard::~DomainTransactionGuard() noexcept
 {
   if (d_active) {
-    d_backend.abortTransaction();
+    try {
+      d_backend.abortTransaction();
+    }
+    catch (...) {
+      // There is not much we can do here (and the backend's logger is not
+      // a public field).
+      ;
+    }
   }
 }
 
@@ -533,18 +540,22 @@ bool DomainTransactionGuard::startDomainReplacementTransaction(const ZoneName& z
 
 bool DomainTransactionGuard::commitTransaction()
 {
+  bool success{false};
   if (d_active) {
-    d_active = false;
-    return d_backend.commitTransaction();
+    success = d_backend.commitTransaction();
+    if (success) {
+      d_active = false;
+    }
   }
-  return false;
+  return success;
 }
 
 bool DomainTransactionGuard::abortTransaction()
 {
+  bool success{false};
   if (d_active) {
+    success = d_backend.abortTransaction();
     d_active = false;
-    return d_backend.abortTransaction();
   }
-  return false;
+  return success;
 }

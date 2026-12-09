@@ -559,7 +559,7 @@ class DomainTransactionGuard
 public:
   DomainTransactionGuard(DNSBackend& backend) :
     d_backend(backend) {}
-  ~DomainTransactionGuard();
+  ~DomainTransactionGuard() noexcept;
 
   bool createDomain(const ZoneName&, const DomainInfo::DomainKind, const vector<ComboAddress>&, const string&, DomainInfo&, bool);
   bool createSecondaryDomain(const string&, const ZoneName&, const string&, const string&, DomainInfo&, bool);
