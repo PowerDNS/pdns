@@ -387,14 +387,22 @@ static std::string bindUnescapeContent(const std::string& content)
 {
   std::string ret;
   auto len = content.length();
+  size_t backslashes{0};
 
   ret.reserve(len);
   for (size_t pos = 0; pos < len; ++pos) {
     auto chr = content.at(pos);
-    if (chr == '\\' && pos + 3 < len && isdigit(static_cast<unsigned char>(content.at(pos + 1))) != 0 && isdigit(static_cast<unsigned char>(content.at(pos + 2))) != 0 && isdigit(static_cast<unsigned char>(content.at(pos + 3))) != 0) {
+    if (chr == '\\' && (backslashes % 2) == 0 && pos + 3 < len && isdigit(static_cast<unsigned char>(content.at(pos + 1))) != 0 && isdigit(static_cast<unsigned char>(content.at(pos + 2))) != 0 && isdigit(static_cast<unsigned char>(content.at(pos + 3))) != 0) {
       // NOLINTNEXTLINE(readability-math-missing-parentheses): whoever has designed that warning has obviously failed their algebra class and should stay out of computer science
       chr = static_cast<char>(100 * (content.at(pos + 1) - '0') + 10 * (content.at(pos + 2) - '0') + (content.at(pos + 3) - '0'));
       pos += 3;
+      backslashes = 0;
+    }
+    else if (chr == '\\') {
+      ++backslashes;
+    }
+    else {
+      backslashes = 0;
     }
     ret.append(1, chr);
   }
