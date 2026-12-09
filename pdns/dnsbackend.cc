@@ -483,3 +483,68 @@ void fillSOAData(const string& content, SOAData& soaData)
     throw PDNSException("exception parsing '" + content + "': " + exc.what());
   }
 }
+
+DomainTransactionGuard::~DomainTransactionGuard()
+{
+  if (d_active) {
+    d_backend.abortTransaction();
+  }
+}
+
+bool DomainTransactionGuard::createDomain(const ZoneName& domain, const DomainInfo::DomainKind kind, const vector<ComboAddress>& primaries, const string& account, DomainInfo& info, bool startTransaction)
+{
+  bool success = d_backend.createDomain(domain, kind, primaries, account, info, startTransaction);
+  if (success) {
+    d_active = startTransaction;
+  }
+  else {
+    if (startTransaction) {
+      d_backend.abortTransaction();
+    }
+  }
+  return success;
+}
+
+bool DomainTransactionGuard::createSecondaryDomain(const string& ipaddr, const ZoneName& domain, const string& nameserver, const string& account, DomainInfo& info, bool startTransaction)
+{
+  bool success = d_backend.createSecondaryDomain(ipaddr, domain, nameserver, account, info, startTransaction);
+  if (success) {
+    d_active = startTransaction;
+  }
+  else {
+    if (startTransaction) {
+      d_backend.abortTransaction();
+    }
+  }
+  return success;
+}
+
+bool DomainTransactionGuard::startDomainModificationTransaction(const ZoneName& zone)
+{
+  d_active = d_backend.startDomainModificationTransaction(zone);
+  return d_active;
+}
+
+bool DomainTransactionGuard::startDomainReplacementTransaction(const ZoneName& zone, domainid_t domid)
+{
+  d_active = d_backend.startDomainReplacementTransaction(zone, domid);
+  return d_active;
+}
+
+bool DomainTransactionGuard::commitTransaction()
+{
+  if (d_active) {
+    d_active = false;
+    return d_backend.commitTransaction();
+  }
+  return false;
+}
+
+bool DomainTransactionGuard::abortTransaction()
+{
+  if (d_active) {
+    d_active = false;
+    return d_backend.abortTransaction();
+  }
+  return false;
+}

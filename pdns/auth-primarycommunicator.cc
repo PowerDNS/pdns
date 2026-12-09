@@ -192,12 +192,13 @@ void CommunicatorClass::getUpdatedProducers(UeberBackend* B, vector<DomainInfo>&
 
         DNSResourceRecord rr;
         makeIncreasedSOARecord(sd, "EPOCH", "", rr, d_slog);
-        di.backend->startDomainModificationTransaction(sd.zonename);
+
+        DomainTransactionGuard guard(*di.backend);
+        guard.startDomainModificationTransaction(sd.zonename);
         if (!di.backend->replaceRRSet(di.id, rr.qname, rr.qtype, {rr})) {
-          di.backend->abortTransaction();
           throw PDNSException("backend hosting producer zone '" + sd.zonename.toLogString() + "' does not support editing records");
         }
-        di.backend->commitTransaction();
+        guard.commitTransaction();
 
         domains.emplace_back(di);
       }
@@ -301,7 +302,7 @@ time_t CommunicatorClass::doNotifications(PacketHandler* P)
           continue;
         }
 
-	CommunicatorClass::sendNotification(remote.sin4.sin_family == AF_INET ? d_nsock4 : d_nsock6, domain, remote, id, B);
+        CommunicatorClass::sendNotification(remote.sin4.sin_family == AF_INET ? d_nsock4 : d_nsock6, domain, remote, id, B);
         drillHole(domain, ip);
       }
       catch (ResolverException& re) {

@@ -582,7 +582,8 @@ void CommunicatorClass::ixfrSuck(const TSIGTriplet& tsig, const ComboAddress& la
         grouped[{ZoneName(x.d_name), x.d_type}].second.push_back(x);
       }
 
-      ctx.domain.backend->startDomainModificationTransaction(ctx.domain.zone);
+      DomainTransactionGuard guard(*ctx.domain.backend);
+      guard.startDomainModificationTransaction(ctx.domain.zone);
       for (const auto& g : grouped) { // NOLINT(readability-identifier-length)
         vector<DNSRecord> rrset;
         {
@@ -621,7 +622,7 @@ void CommunicatorClass::ixfrSuck(const TSIGTriplet& tsig, const ComboAddress& la
         }
         ctx.domain.backend->replaceRRSet(ctx.domain.id, g.first.first.operator const DNSName&() + ctx.domain.zone.operator const DNSName&(), QType(g.first.second), replacement);
       }
-      ctx.domain.backend->commitTransaction();
+      guard.commitTransaction();
     }
   }
   catch (std::exception& p) { // NOLINT(readability-identifier-length)
@@ -979,7 +980,8 @@ void CommunicatorClass::suck(const ZoneName& domain, const ComboAddress& remote,
         }
       }
     }
-    transaction = ctx.domain.backend->startDomainReplacementTransaction(domain, ctx.domain.id);
+    DomainTransactionGuard guard(*ctx.domain.backend);
+    transaction = guard.startDomainReplacementTransaction(domain, ctx.domain.id);
     SLOG(g_log << Logger::Info << ctx.logPrefix << "storage transaction started" << endl,
          ctx.slog->info(Logr::Info, "AXFR: storage transaction started"));
 
@@ -1124,7 +1126,7 @@ void CommunicatorClass::suck(const ZoneName& domain, const ComboAddress& remote,
       }
     }
 
-    ctx.domain.backend->commitTransaction();
+    guard.commitTransaction();
     transaction = false;
     ctx.domain.backend->setFresh(ctx.domain.id);
     purgeAuthCaches(domain.operator const DNSName&().toString() + "$");

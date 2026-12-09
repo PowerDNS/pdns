@@ -1684,12 +1684,12 @@ static int increaseSerial(const ZoneName& zone, DNSSECKeeper &dsk)
   DNSResourceRecord rr;
   makeIncreasedSOARecord(sd, "SOA-EDIT-INCREASE", soaEditKind, rr, slog);
 
-  sd.db->startDomainModificationTransaction(zone);
+  DomainTransactionGuard guard(*sd.db);
+  guard.startDomainModificationTransaction(zone);
 
   auto rrs = vector<DNSResourceRecord>{rr};
   if (!sd.db->replaceRRSet(sd.domain_id, zone.operator const DNSName&(), rr.qtype, rrs)) {
     cerr << "Backend did not replace SOA record. Backend might not support this operation." << endl;
-    sd.db->abortTransaction();
     return -1;
   }
 
@@ -1709,7 +1709,7 @@ static int increaseSerial(const ZoneName& zone, DNSSECKeeper &dsk)
     sd.db->updateDNSSECOrderNameAndAuth(sd.domain_id, rr.qname, ordername, true, QType::ANY, haveNSEC3 && !narrow);
   }
 
-  sd.db->commitTransaction();
+  guard.commitTransaction();
 
   cout<<"SOA serial for zone "<<zone<<" set to "<<sd.serial<<endl;
   return 0;
@@ -1723,15 +1723,16 @@ static int deleteZone(const ZoneName &zone) {
     return EXIT_FAILURE;
   }
 
-  di.backend->startDomainModificationTransaction(zone);
+  DomainTransactionGuard guard(*di.backend);
+  guard.startDomainModificationTransaction(zone);
   try {
     if(di.backend->deleteDomain(zone)) {
-      di.backend->commitTransaction();
+      guard.commitTransaction();
       return EXIT_SUCCESS;
     }
   } catch (...) {
     try {
-      di.backend->abortTransaction();
+      guard.abortTransaction();
     } catch (...) {
       // Ignore this exception (which is likely "cannot rollback - no
       // transaction is active"), we have a more important one we want to
@@ -1739,8 +1740,6 @@ static int deleteZone(const ZoneName &zone) {
     }
     throw;
   }
-
-  di.backend->abortTransaction();
 
   cerr << "Failed to delete zone '" << zone << "'" << endl;
   ;
@@ -1947,11 +1946,12 @@ static int clearZone(const ZoneName &zone) {
     cerr << "Zone '" << zone << "' not found!" << endl;
     return EXIT_FAILURE;
   }
-  if(!di.backend->startDomainReplacementTransaction(zone, di.id)) {
+  DomainTransactionGuard guard(*di.backend);
+  if(!guard.startDomainReplacementTransaction(zone, di.id)) {
     cerr<<"Unable to start transaction for load of zone '"<<zone<<"'"<<endl;
     return EXIT_FAILURE;
   }
-  di.backend->commitTransaction();
+  guard.commitTransaction();
   return EXIT_SUCCESS;
 }
 
@@ -1979,9 +1979,9 @@ static void copyZoneContents(const DomainInfo& srcinfo, const ZoneName& dstzone,
   }
 
   // Create zone
+  DomainTransactionGuard guard(*tgt);
   bool makeDomainTransaction = (tgt_caps & DNSBackend::CAP_DOMAIN_TRANSACTION) != 0;
-  if (!tgt->createDomain(dstzone, srcinfo.kind, srcinfo.primaries, srcinfo.account, dstinfo, makeDomainTransaction)) {
-    tgt->abortTransaction();
+  if (!guard.createDomain(dstzone, srcinfo.kind, srcinfo.primaries, srcinfo.account, dstinfo, makeDomainTransaction)) {
     throw PDNSException("Failed to create zone " + dstzone.toLogString());
   }
 
@@ -1993,7 +1993,7 @@ static void copyZoneContents(const DomainInfo& srcinfo, const ZoneName& dstzone,
   rewriteNames = srcinfo.zone != dstzone;
 
   if (!makeDomainTransaction) {
-    tgt->startDomainReplacementTransaction(dstzone, dstinfo.id);
+    guard.startDomainReplacementTransaction(dstzone, dstinfo.id);
   }
 
   while(src->get(rr)) {
@@ -2005,7 +2005,6 @@ static void copyZoneContents(const DomainInfo& srcinfo, const ZoneName& dstzone,
     // FIXME: this should pass rr.ordername but only SQL-based backends
     // will fill this field correctly.
     if (!tgt->feedRecord(rr, DNSName())) {
-      tgt->abortTransaction();
       throw PDNSException("Failed to feed record '" + rr.qname.toLogString() + "' to zone " + dstzone.toLogString());
     }
     num_records++;
@@ -2024,7 +2023,6 @@ static void copyZoneContents(const DomainInfo& srcinfo, const ZoneName& dstzone,
             copyComments = false;
           }
           else {
-            tgt->abortTransaction();
             throw PDNSException("Target backend does not support comments - remove them first or use --force");
           }
         }
@@ -2036,7 +2034,6 @@ static void copyZoneContents(const DomainInfo& srcinfo, const ZoneName& dstzone,
           comm.qname += dstzone.operator const DNSName&();
         }
         if (!tgt->feedComment(comm)) {
-          tgt->abortTransaction();
           throw PDNSException("Failed to feed zone comments");
         }
         num_comments++;
@@ -2049,7 +2046,6 @@ static void copyZoneContents(const DomainInfo& srcinfo, const ZoneName& dstzone,
   if (src->getAllDomainMetadata(srcinfo.zone, metas)) {
     for (const auto& meta : metas) {
       if (!tgt->setDomainMetadata(dstzone, meta.first, meta.second)) {
-        tgt->abortTransaction();
         throw PDNSException("Failed to feed zone metadata");
       }
       num_metadata++;
@@ -2066,7 +2062,7 @@ static void copyZoneContents(const DomainInfo& srcinfo, const ZoneName& dstzone,
     }
   }
 
-  tgt->commitTransaction();
+  guard.commitTransaction();
   cout << "Copied " << num_records << " record(s), " << num_comments << " comment(s), " << num_metadata << " metadata(s) and " << num_keys << " cryptokey(s)" << endl;
 }
 
@@ -2550,38 +2546,41 @@ static int editZone(const ZoneName &zone, const PDNSColors& col)
     case APPLY:
       // Free some memory
       pre.clear();
-      // If there are invalid records, we'll recreate the complete zone, as
-      // this is the only reliable way to make them disappear.
-      if (invalid != 0) {
-        info.backend->startDomainReplacementTransaction(zone, info.id);
-        for (const auto& record : post) {
-          DNSResourceRecord resrec = DNSResourceRecord::fromWire(record);
-          resrec.domain_id = info.id;
-          info.backend->feedRecord(resrec, DNSName());
-        }
-      }
-      else {
-        info.backend->startDomainModificationTransaction(zone);
-        {
-          map<pair<DNSName,uint16_t>, vector<DNSRecord>> grouped;
-          for (const auto& rec : post) {
-            grouped[{rec.d_name,rec.d_type}].push_back(rec);
+      {
+        DomainTransactionGuard guard(*info.backend);
+        // If there are invalid records, we'll recreate the complete zone, as
+        // this is the only reliable way to make them disappear.
+        if (invalid != 0) {
+          guard.startDomainReplacementTransaction(zone, info.id);
+          for (const auto& record : post) {
+            DNSResourceRecord resrec = DNSResourceRecord::fromWire(record);
+            resrec.domain_id = info.id;
+            info.backend->feedRecord(resrec, DNSName());
           }
-          for(const auto& change : changed) {
-            vector<DNSResourceRecord> records;
-            for(const DNSRecord& rec : grouped[change.first]) {
-              DNSResourceRecord resrec = DNSResourceRecord::fromWire(rec);
-              resrec.domain_id = info.id;
-              records.push_back(std::move(resrec));
+        }
+        else {
+          guard.startDomainModificationTransaction(zone);
+          {
+            map<pair<DNSName,uint16_t>, vector<DNSRecord>> grouped;
+            for (const auto& rec : post) {
+              grouped[{rec.d_name,rec.d_type}].push_back(rec);
             }
-            auto [qname, qtype] = change.first;
-            info.backend->replaceRRSet(info.id, qname, QType(qtype), records);
+            for(const auto& change : changed) {
+              vector<DNSResourceRecord> records;
+              for(const DNSRecord& rec : grouped[change.first]) {
+                DNSResourceRecord resrec = DNSResourceRecord::fromWire(rec);
+                resrec.domain_id = info.id;
+                records.push_back(std::move(resrec));
+              }
+              auto [qname, qtype] = change.first;
+              info.backend->replaceRRSet(info.id, qname, QType(qtype), records);
+            }
           }
         }
+        post.clear();
+        rectifyZone(dsk, zone, false, false);
+        guard.commitTransaction();
       }
-      post.clear();
-      rectifyZone(dsk, zone, false, false);
-      info.backend->commitTransaction();
       return EXIT_SUCCESS;
     }
   }
@@ -2644,6 +2643,7 @@ static bool createZoneWithDefaults(UtilBackend &backend, DomainInfo &info, const
 {
   // As we don't know which backend will get to create the zone yet, ask for
   // a domain transaction anyway, and we'll adjust our expectations after that.
+  // Also, we obviously can't use a DomainTransactionGuard wrapper here.
   bool success = backend.createDomain(zone, kind, primaries, "", info, true /* startTransaction */);
   bool makeDomainTransaction = info.backend != nullptr && (info.backend->getCapabilities() & DNSBackend::CAP_DOMAIN_TRANSACTION) != 0;
   if (!success || info.backend == nullptr) { // if createDomain returns success, info.backend will never be nullptr, but this confuses static analyzers, hence the explicit check here
@@ -2689,11 +2689,12 @@ static int loadZone(const ZoneName& zone, const string& fname) {
   zpt.setDefaultTTL(::arg().asNum("default-ttl"));
   zpt.setMaxGenerateSteps(::arg().asNum<size_t>("max-generate-steps"));
 
-  DNSResourceRecord rr;
-  if(!db->startDomainReplacementTransaction(zone, di.id)) {
+  DomainTransactionGuard guard(*db);
+  if(!guard.startDomainReplacementTransaction(zone, di.id)) {
     cerr<<"Unable to start transaction for load of zone '"<<zone<<"'"<<endl;
     return EXIT_FAILURE;
   }
+  DNSResourceRecord rr; //NOLINT(readability-identifier-length)
   rr.domain_id=di.id;
   bool haveSOA = false;
   while(zpt.get(rr)) {
@@ -2719,7 +2720,7 @@ static int loadZone(const ZoneName& zone, const string& fname) {
     }
     db->feedRecord(rr, DNSName());
   }
-  db->commitTransaction();
+  guard.commitTransaction();
   return EXIT_SUCCESS;
 }
 
@@ -2771,8 +2772,9 @@ static int createZone(const ZoneName &zone, const DNSName& nsname) {
     return EXIT_FAILURE;
   }
 
+  DomainTransactionGuard guard(*di.backend);
+  guard.startDomainReplacementTransaction(zone, di.id);
   rr.domain_id = di.id;
-  di.backend->startDomainReplacementTransaction(zone, di.id);
   di.backend->feedRecord(rr, DNSName());
   if(!nsname.empty()) {
     cout<<"Also adding one NS record"<<endl;
@@ -2780,8 +2782,7 @@ static int createZone(const ZoneName &zone, const DNSName& nsname) {
     rr.content=nsname.toStringNoDot();
     di.backend->feedRecord(rr, DNSName());
   }
-
-  di.backend->commitTransaction();
+  guard.commitTransaction();
 
   if (!g_quiet) {
     // Zone is not secured yet, suggest applying default-soa-edit rule to the
@@ -2896,7 +2897,8 @@ static int addOrReplaceRecord(bool isAdd, const std::vector<std::string>& cmds, 
 
   bool allowUnderscores = areUnderscoresAllowed(zone, di);
 
-  di.backend->startDomainModificationTransaction(zone);
+  DomainTransactionGuard guard(*di.backend);
+  guard.startDomainModificationTransaction(zone);
 
   DNSResourceRecord oldrr;
   vector<DNSResourceRecord> oldrrs;
@@ -2969,7 +2971,7 @@ static int addOrReplaceRecord(bool isAdd, const std::vector<std::string>& cmds, 
   for (const auto& rec : finalrrs) {
     std::cout << formatRecord(rec, " ") << std::endl;
   }
-  di.backend->commitTransaction();
+  guard.commitTransaction();
 
   if (performRectify) {
     DNSSECKeeper dsk(slog, &B);
@@ -3038,9 +3040,10 @@ static int deleteRRSet(const std::string& zone_, const std::string& name_, const
   }
 
   QType qt(QType::chartocode(type_.c_str()));
-  di.backend->startDomainModificationTransaction(zone);
+  DomainTransactionGuard guard(*di.backend);
+  guard.startDomainModificationTransaction(zone);
   di.backend->replaceRRSet(di.id, name, qt, vector<DNSResourceRecord>());
-  di.backend->commitTransaction();
+  guard.commitTransaction();
 
   if (performRectify) {
     DNSSECKeeper dsk(slog, &B);
@@ -3732,10 +3735,8 @@ static int testSchema(DNSSECKeeper& dsk, const ZoneName& zone)
   cout << "Creating secondary zone " << zone << endl;
   DomainInfo di;
   bool makeDomainTransaction = (db->getCapabilities() & DNSBackend::CAP_DOMAIN_TRANSACTION) != 0;
-  if (!db->createSecondaryDomain("127.0.0.1", zone, "", "_testschema", di, makeDomainTransaction)) {
-    if (makeDomainTransaction) {
-      di.backend->abortTransaction();
-    }
+  DomainTransactionGuard guard(*db);
+  if (!guard.createSecondaryDomain("127.0.0.1", zone, "", "_testschema", di, makeDomainTransaction)) {
     cout << "Can't create secondary zone, aborting" << endl;
     return EXIT_FAILURE;
   }
@@ -3748,7 +3749,7 @@ static int testSchema(DNSSECKeeper& dsk, const ZoneName& zone)
   }
   else {
     cout<<"Starting transaction to feed records"<<endl;
-    db->startDomainReplacementTransaction(zone, di.id);
+    guard.startDomainReplacementTransaction(zone, di.id);
   }
 
   rr.qtype=QType::SOA;
@@ -3765,7 +3766,7 @@ static int testSchema(DNSSECKeeper& dsk, const ZoneName& zone)
   cout<<"Feeding overlong TXT"<<endl;
   db->feedRecord(rr, DNSName());
   cout<<"Committing"<<endl;
-  db->commitTransaction();
+  guard.commitTransaction();
   cout<<"Querying TXT"<<endl;
   db->lookup(QType(QType::TXT), zone.operator const DNSName&(), di.id);
   if(db->get(rrget))
@@ -3786,7 +3787,7 @@ static int testSchema(DNSSECKeeper& dsk, const ZoneName& zone)
   cout<<"[+] content field is over 255 bytes"<<endl;
 
   cout<<"Dropping all records, inserting SOA+2xA"<<endl;
-  db->startDomainReplacementTransaction(zone, di.id);
+  guard.startDomainReplacementTransaction(zone, di.id);
 
   rr.qtype=QType::SOA;
   rr.qname=zone.operator const DNSName&();
@@ -3804,7 +3805,7 @@ static int testSchema(DNSSECKeeper& dsk, const ZoneName& zone)
 
   rr.qname=DNSName("bla")+zone.operator const DNSName&();
   cout<<"Committing"<<endl;
-  db->commitTransaction();
+  guard.commitTransaction();
 
   cout<<"Securing zone"<<endl;
   secureZone(dsk, zone);
@@ -4534,14 +4535,14 @@ static int addComment(std::vector<std::string>& cmds, [[maybe_unused]] std::vect
     return EXIT_FAILURE;
   }
 
-  di.backend->startDomainModificationTransaction(zone);
+  DomainTransactionGuard guard(*di.backend);
+  guard.startDomainModificationTransaction(zone);
   if (!di.backend->feedComment(comment)) {
     cerr << "Backend does not support comments" << endl;
-    di.backend->abortTransaction();
     return EXIT_FAILURE;
   }
 
-  di.backend->commitTransaction();
+  guard.commitTransaction();
   return EXIT_SUCCESS;
 }
 

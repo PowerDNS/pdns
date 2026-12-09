@@ -46,7 +46,8 @@
 std::mutex PacketHandler::s_rfc2136lock;
 
 // Context data for RFC2136 operation
-struct updateContext {
+struct updateContext
+{
   DomainInfo di{};
   bool isPresigned{false};
 
@@ -59,7 +60,7 @@ struct updateContext {
   // Logging-related fields
   std::string msgPrefix;
   std::shared_ptr<Logr::Logger> slog;
-  
+
   // forwardPacket-related fields
   mutable int sock{-1};
 };
@@ -1049,7 +1050,7 @@ int PacketHandler::processUpdate(DNSPacket& packet)
       }
     }
     catch (const std::runtime_error& e) {
-      SLOG(g_log<<Logger::Warning<<"Failed to load update policy - disabling: "<<e.what()<<endl,
+      SLOG(g_log << Logger::Warning << "Failed to load update policy - disabling: " << e.what() << endl,
            ctx.slog->error(Logr::Warning, e.what(), "Failed to load Lua update policy, disabling"));
       return RCode::Refused;
     }
@@ -1109,7 +1110,8 @@ int PacketHandler::processUpdate(DNSPacket& packet)
   auto lock = std::scoped_lock(s_rfc2136lock); //TODO: i think this lock can be per zone, not for everything
   SLOG(g_log << Logger::Info << ctx.msgPrefix << "starting transaction." << endl,
        ctx.slog->info(Logr::Info, "Update: starting transaction"));
-  if (!ctx.di.backend->startDomainModificationTransaction(packet.qdomainzone)) { // Not giving the domain_id means that we do not delete the existing records.
+  DomainTransactionGuard guard(*ctx.di.backend);
+  if (!guard.startDomainModificationTransaction(packet.qdomainzone)) { // Not giving the domain_id means that we do not delete the existing records.
     SLOG(g_log << Logger::Error << ctx.msgPrefix << "Backend does not support transaction. Can't do Update packet." << endl,
          ctx.slog->info(Logr::Error, "Update: backend does not support transaction. Can't process Update packet."));
     return RCode::NotImp;
@@ -1120,14 +1122,12 @@ int PacketHandler::processUpdate(DNSPacket& packet)
     if (auto rcode = checkUpdatePrerequisites(rec, &ctx.di); rcode > 0) {
       SLOG(g_log << Logger::Error << ctx.msgPrefix << "Failed PreRequisites check for " << rec.d_name << ", returning " << RCode::to_s(rcode) << endl,
            ctx.slog->info(Logr::Error, "Update: failed PreRequisites check for record", "record", Logging::Loggable(rec.d_name), "returned value", Logging::Loggable(RCode::to_s(rcode))));
-      ctx.di.backend->abortTransaction();
       return rcode;
     }
   }
 
   // 3.2.3 - Prerequisite check - this is outside of updatePrerequisitesCheck because we check an RRSet and not the RR.
   if (auto rcode = updatePrereqCheck323(mdp, ctx); rcode != RCode::NoError) {
-    ctx.di.backend->abortTransaction();
     return rcode;
   }
 
@@ -1138,7 +1138,6 @@ int PacketHandler::processUpdate(DNSPacket& packet)
       if (auto rcode = checkUpdatePrescan(rec); rcode > 0) {
         SLOG(g_log << Logger::Error << ctx.msgPrefix << "Failed prescan check, returning " << RCode::to_s(rcode) << endl,
              ctx.slog->info(Logr::Error, "Update: failed prescan check", "returned value", Logging::Loggable(RCode::to_s(rcode))));
-        ctx.di.backend->abortTransaction();
         return rcode;
       }
     }
@@ -1175,14 +1174,12 @@ int PacketHandler::processUpdate(DNSPacket& packet)
       if (nocn.count(name) > 0) {
         SLOG(g_log << Logger::Error << ctx.msgPrefix << "Refusing update, found CNAME and non-CNAME addition" << endl,
              ctx.slog->info(Logr::Error, "Update: found CNAME and non-CNAME addition, refusing update"));
-        ctx.di.backend->abortTransaction();
         return RCode::FormErr;
       }
     }
 
     uint changedRecords = 0;
     if (auto rcode = updateRecords(mdp, d_dk, changedRecords, update_policy_lua, packet, ctx); rcode != RCode::NoError) {
-      ctx.di.backend->abortTransaction();
       return rcode;
     }
 
@@ -1193,7 +1190,7 @@ int PacketHandler::processUpdate(DNSPacket& packet)
     }
 
     if (changedRecords != 0) {
-      if (!ctx.di.backend->commitTransaction()) {
+      if (!guard.commitTransaction()) {
         SLOG(g_log << Logger::Error << ctx.msgPrefix << "Failed to commit updates!" << endl,
              ctx.slog->info(Logr::Error, "Update: failed to commit updates!"));
         return RCode::ServFail;
@@ -1219,9 +1216,9 @@ int PacketHandler::processUpdate(DNSPacket& packet)
     }
     else {
       //No change, no commit, we perform abort() because some backends might like this more.
-      SLOG (g_log << Logger::Info << ctx.msgPrefix << "Update completed, 0 changes, rolling back." << endl,
-            ctx.slog->info(Logr::Info, "Update: completed, no changes, rolling back"));
-      ctx.di.backend->abortTransaction();
+      SLOG(g_log << Logger::Info << ctx.msgPrefix << "Update completed, 0 changes, rolling back." << endl,
+           ctx.slog->info(Logr::Info, "Update: completed, no changes, rolling back"));
+      guard.abortTransaction();
     }
     return RCode::NoError; //rfc 2136 3.4.2.5
   }
