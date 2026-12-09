@@ -351,6 +351,7 @@ Changelogs for 5.2.x
 
     better handling of incorrect Lua view() input
 
+  .. change::
     :tags: Bug Fixes, Internals
     :pullreq: 17971
 
