@@ -74,3 +74,92 @@ Processing 'example.com'
 Copied 20171 record(s), 0 comment(s), 1 metadata(s) and 0 cryptokey(s)
 Moved 0 TSIG key(s)
 Remember to drop the old backend and run 'pdnsutil zone rectify-all'
+
+
+== Testing migration from tinydns to bind
+
+
+
+
+== Testing migration from tinydns to gsqlite3
+
+
+Moving zone(s) from tinydns to gsqlite3
+Processing 'example.com'
+Copied 20165 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'test.com'
+Copied 43 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'test.dyndns'
+Copied 29 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'sub.test.dyndns'
+Copied 5 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'wtest.com'
+Copied 13 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'nztest.com'
+Copied 6 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'dnssec-parent.com'
+Copied 39 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'insecure.dnssec-parent.com'
+Copied 5 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'delegated.dnssec-parent.com'
+Copied 12 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'secure-delegated.dnssec-parent.com'
+Copied 12 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'minimal.com'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'tsig.com'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'stest.com'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'cdnskey-cds-test.com'
+Copied 6 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing '2.0.192.in-addr.arpa'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'cryptokeys.org'
+Copied 17 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'hiddencryptokeys.org'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Moved 0 TSIG key(s)
+Remember to drop the old backend and run 'pdnsutil zone rectify-all'
+
+
+== Testing migration from tinydns to lmdb
+
+
+Moving zone(s) from tinydns to lmdb
+Processing 'example.com'
+Copied 20165 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'test.com'
+Copied 43 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'test.dyndns'
+Copied 29 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'sub.test.dyndns'
+Copied 5 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'wtest.com'
+Copied 13 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'nztest.com'
+Copied 6 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'dnssec-parent.com'
+Copied 39 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'insecure.dnssec-parent.com'
+Copied 5 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'delegated.dnssec-parent.com'
+Copied 12 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'secure-delegated.dnssec-parent.com'
+Copied 12 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'minimal.com'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'tsig.com'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'stest.com'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'cdnskey-cds-test.com'
+Copied 6 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing '2.0.192.in-addr.arpa'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'cryptokeys.org'
+Copied 17 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Processing 'hiddencryptokeys.org'
+Copied 3 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Moved 0 TSIG key(s)
+Remember to drop the old backend and run 'pdnsutil zone rectify-all'

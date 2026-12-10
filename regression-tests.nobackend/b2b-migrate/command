@@ -1,9 +1,7 @@
 #! /usr/bin/env bash
 
 tmpdir=b2b-migrate/tmp
-# tinydns not enabled yet due to reasons.
-#src_backends="bind gsqlite3 lmdb tinydns"
-src_backends="bind gsqlite3 lmdb"
+src_backends="bind gsqlite3 lmdb tinydns"
 dst_backends="bind gsqlite3 lmdb"
 
 common_config() {
@@ -33,6 +31,10 @@ bind_backend_setup() {
     true
 }
 
+bind_results_filter() {
+    cat
+}
+
 gsqlite3_config() {
     cat >> ${tmpdir}/pdns.conf << __EOF__
 launch+=gsqlite3
@@ -44,6 +46,10 @@ gsqlite3_backend_setup() {
     rm -f ${tmpdir}/pdns.sqlite3
     sqlite3 ${tmpdir}/pdns.sqlite3 < ../modules/gsqlite3backend/schema.sqlite3.sql
     echo ANALYZE\; | sqlite3 ${tmpdir}/pdns.sqlite3
+}
+
+gsqlite3_results_filter() {
+    cat
 }
 
 lmdb_config() {
@@ -58,6 +64,10 @@ lmdb_backend_setup() {
     rm -f ${tmpdir}/pdns.lmdb*
 }
 
+lmdb_results_filter() {
+    cat
+}
+
 tinydns_config() {
     cat >> ${tmpdir}/pdns.conf << __EOF__
 launch+=tinydns
@@ -67,6 +77,10 @@ __EOF__
 
 tinydns_backend_setup() {
     true
+}
+
+lmdb_results_filter() {
+    grep -vF mb.example.com # because the tinydns data set lacks these
 }
 
 mkdir -p ${tmpdir}
@@ -108,7 +122,9 @@ do
         $PDNSUTIL --config-dir=${tmpdir} zone show example.com > ${tmpdir}/after
         $PDNSUTIL --config-dir=${tmpdir} zone list example.com | sort >> ${tmpdir}/after
 
-        diff -u ${tmpdir}/before ${tmpdir}/after | sed '1d;2d;/^[ @]/d'
+        diff -u ${tmpdir}/before ${tmpdir}/after | \
+          ${src}_results_filter | \
+	  sed '1d;2d;/^[ @]/d'
     done
 done
 
