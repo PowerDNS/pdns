@@ -323,6 +323,16 @@ static bool validateTLSConfiguration(const Context& context, const dnsdist::rust
   return true;
 }
 
+static void handleQUICConfiguration(dnsdist::doq::QuicheParams& quicheParams, const dnsdist::rust::settings::BindConfiguration& bind, TLSConfig&& tlsConfig)
+{
+  quicheParams.d_tlsConfig = std::move(tlsConfig);
+  quicheParams.d_maxInFlight = bind.quic.max_concurrent_queries_per_connection;
+  quicheParams.d_idleTimeout = bind.quic.idle_timeout;
+  quicheParams.d_keyLogFile = std::string(bind.tls.key_log_file);
+  quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);
+  quicheParams.d_ccAlgo = std::string(bind.quic.congestion_control_algorithm);
+}
+
 static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::settings::BindConfiguration& bind, ClientState& state, const std::shared_ptr<const TLSFrontend>& parent)
 {
   auto tlsConfig = getTLSConfigFromRustIncomingTLS(context, bind.tls);
@@ -344,12 +354,7 @@ static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::
   else if (protocol == "doq") {
     auto frontend = std::make_shared<DOQFrontend>();
     frontend->d_local = ComboAddress(std::string(bind.listen_address), 853);
-    frontend->d_quicheParams.d_tlsConfig = std::move(tlsConfig);
-    frontend->d_quicheParams.d_maxInFlight = bind.quic.max_concurrent_queries_per_connection;
-    frontend->d_quicheParams.d_idleTimeout = bind.quic.idle_timeout;
-    frontend->d_quicheParams.d_keyLogFile = std::string(bind.tls.key_log_file);
-    frontend->d_quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);
-    frontend->d_quicheParams.d_ccAlgo = std::string(bind.quic.congestion_control_algorithm);
+    handleQUICConfiguration(frontend->d_quicheParams, bind, std::move(tlsConfig));
     frontend->d_internalPipeBufferSize = bind.quic.internal_pipe_buffer_size;
     state.doqFrontend = std::move(frontend);
   }
@@ -358,12 +363,7 @@ static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::
   else if (protocol == "doh3") {
     auto frontend = std::make_shared<DOH3Frontend>();
     frontend->d_local = ComboAddress(std::string(bind.listen_address), 443);
-    frontend->d_quicheParams.d_tlsConfig = std::move(tlsConfig);
-    frontend->d_quicheParams.d_maxInFlight = bind.quic.max_concurrent_queries_per_connection;
-    frontend->d_quicheParams.d_idleTimeout = bind.quic.idle_timeout;
-    frontend->d_quicheParams.d_keyLogFile = std::string(bind.tls.key_log_file);
-    frontend->d_quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);
-    frontend->d_quicheParams.d_ccAlgo = std::string(bind.quic.congestion_control_algorithm);
+    handleQUICConfiguration(frontend->d_quicheParams, bind, std::move(tlsConfig));
     frontend->d_internalPipeBufferSize = bind.quic.internal_pipe_buffer_size;
     for (const auto& customHeader : bind.doh.custom_response_headers) {
       auto headerResponse = std::pair(boost::to_lower_copy(std::string(customHeader.key)), std::string(customHeader.value));
