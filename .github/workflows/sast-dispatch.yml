@@ -1,0 +1,30 @@
+---
+name: Trigger specific SAST scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        required: true
+        description: Product to scan
+        type: choice
+        options:
+        - auth
+        - recursor
+        - dnsdist
+      ref:
+        description: git branch or tag to checkout (e.g. rec-5.0.0-rc1)
+        type: string
+        default: master
+        required: false
+
+permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
+  contents: read
+
+jobs:
+  call-build-docker-image:
+    uses: PowerDNS/pdns/.github/workflows/sast-reusable-workflow.yml@master
+    with:
+      product: ${{ inputs.product }}
+      ref: ${{ inputs.ref }}
+      hash: ""
