@@ -498,9 +498,9 @@ of that answer and continue processing.
 
 There are several mechanisms to make sure chaining has no adverse effects. If a chain is *old* (no
 reply came in for quite a while, defined as 2/3 of :ref:`setting-yaml-outgoing.network_timeout`), we
-do not chain more requests to it but send a new request instead. The reasoning is: it is unlikely
-that an answer to this request will arrive, we better find an alternative authoritative server to
-send the query to.
+do not chain more requests to it but send a new request to an alternate authoritative server
+instead.  The reasoning is: it is unlikely that an answer to the current request will arrive, we
+better try another authoritative server.
 
 If an answer to an old chain arrives, it is processed with some jitter introduced to spread the
 network traffic. This is to protect the client side networking of :program:`Recursor`: processing
