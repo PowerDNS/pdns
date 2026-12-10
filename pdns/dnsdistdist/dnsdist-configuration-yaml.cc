@@ -345,7 +345,7 @@ static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::
     auto frontend = std::make_shared<DOQFrontend>();
     frontend->d_local = ComboAddress(std::string(bind.listen_address), 853);
     frontend->d_quicheParams.d_tlsConfig = std::move(tlsConfig);
-    frontend->d_quicheParams.d_maxInFlight = bind.doq.max_concurrent_queries_per_connection;
+    frontend->d_quicheParams.d_maxInFlight = bind.quic.max_concurrent_queries_per_connection;
     frontend->d_quicheParams.d_idleTimeout = bind.quic.idle_timeout;
     frontend->d_quicheParams.d_keyLogFile = std::string(bind.tls.key_log_file);
     frontend->d_quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);
@@ -359,6 +359,7 @@ static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::
     auto frontend = std::make_shared<DOH3Frontend>();
     frontend->d_local = ComboAddress(std::string(bind.listen_address), 443);
     frontend->d_quicheParams.d_tlsConfig = std::move(tlsConfig);
+    frontend->d_quicheParams.d_maxInFlight = bind.quic.max_concurrent_queries_per_connection;
     frontend->d_quicheParams.d_idleTimeout = bind.quic.idle_timeout;
     frontend->d_quicheParams.d_keyLogFile = std::string(bind.tls.key_log_file);
     frontend->d_quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);

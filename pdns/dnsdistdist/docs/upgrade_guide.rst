@@ -31,7 +31,7 @@ AXFR and IXFR queries received over UDP are immediately discarded with a "Not Im
 DoQ and DoH3 changes
 ^^^^^^^^^^^^^^^^^^^^
 
-The number of concurrent queries (streams) on a single QUIC connection now defaults to ``100`` instead of ``65535`` to limit the risk of abuse and unintended high memory consumption on small installations.
+The number of concurrent queries (streams) on a single QUIC connection now defaults to ``100`` instead of ``65535`` to limit the risk of abuse and unintended high memory consumption on small installations. The related setting, ``bind.quic.max_concurrent_queries_per_connection`` has been renamed from ``bind.doq.max_concurrent_queries_per_connection`` because it was confusing whether it applied to DNS over HTTP/3 binds, or only to DNS over QUIC ones.
 
 SVCRecordParameter changes
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

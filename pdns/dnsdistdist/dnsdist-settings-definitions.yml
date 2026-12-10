@@ -1148,7 +1148,7 @@ incoming_doq:
       description: "Maximum number of in-flight queries on a single connection"
       changes:
         - version: "2.2.0"
-          content: "The default value used to be ``65535`` and is now ``100``. This reduces the risk of abuse and unintended high memory consumption on small installations."
+          content: "This setting is now called ``bind.quic.max_concurrent_queries_per_connection``"
 
 incoming_quic:
   description: "QUIC settings for DNS over QUIC and DNS over HTTP/3 frontends"
@@ -1177,6 +1177,13 @@ incoming_quic:
       default: ""
       description: "Write QUIC connection logs in QLOG format, as described in https://quicwg.org/qlog/draft-ietf-quic-qlog-main-schema.html"
       version_added: "2.2.0"
+    - name: "max_concurrent_queries_per_connection"
+      type: "u64"
+      default: 100
+      description: "Maximum number of in-flight queries on a single connection"
+      changes:
+        - version: "2.2.0"
+          content: "This setting used to be called ``bind.doq.max_concurrent_queries_per_connection``. Additionally the default value used to be ``65535`` and is now ``100``. This reduces the risk of abuse and unintended high memory consumption on small installations."
 
 incoming_dnscrypt_certificate_key_pair:
   description: "Certificate and associated key for DNSCrypt frontends"
@@ -1285,10 +1292,6 @@ bind:
       type: "IncomingDohConfiguration"
       default: true
       description: "DNS over HTTPS-specific settings"
-    - name: "doq"
-      type: "IncomingDoqConfiguration"
-      default: true
-      description: "DNS over QUIC-specific settings"
     - name: "quic"
       type: "IncomingQuicConfiguration"
       default: true
