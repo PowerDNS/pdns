@@ -478,6 +478,37 @@ When dumping the cache using ``rec_control dump-cache`` the ``ss`` value shows t
 A value of 0 means the record is not being served stale, while
 a positive value shows the number of times the serve stale period has been extended.
 
+.. _request-chaining:
+
+Request Chaining
+----------------
+
+Request chaining (also called request coalescing or request aggregation) is a mechanism to protect
+overloading authoritative servers with unneeded queries and at the same time reduce the workload on
+:program:`Recursor`.
+
+When a query is about to be sent to an authoritative server as a result of a client query,
+:program:`Recursor` first checks if an equivalent query (same target IP, name, type and possibly ECS
+info) was already sent out to an authoritative server but still waiting for the answer. If that is the
+case, the outgoing query is not sent out and the MThread is marked to be waiting on the same answer
+as the original outgoing query.  Several MThreads can be waiting on an incoming reply from an
+authoritative server, they are *chained* to the MThread doing the original outgoing request. When
+the answer to the original query comes in, the chained MThreads waiting on the answer receive a copy
+of that answer and continue processing.
+
+There are several mechanisms to make sure chaining has no adverse effects. If a chain is *old* (no
+reply came in for quite a while, defined as 2/3 of :ref:`setting-yaml-outgoing.network_timeout`), we
+do not chain more requests to it but send a new request instead. The reasoning is: it is unlikely
+that an answer to this request will arrive, we better find an alternative authoritative server to
+send the query to.
+
+If an answer to an old chain arrives it is processed with some jitter introduced to spread the
+network traffic. This is to protect the client side networking of :program:`Recursor`: processing
+several thousand big answers at the same time may result in the client networking side being
+overwhelmed.  If that mechanism is not enough, :ref:`setting-yaml-recursor.max_chain_length` can be
+set to reduce the maximum size of chains at the cost of creating more traffic to authoritative
+servers.
+
  Some small things
 ------------------
 
