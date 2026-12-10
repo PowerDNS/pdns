@@ -15,5 +15,5 @@ a98864b315f16bcf49ce577426063c42  ../regression-tests/zones/cdnskey-cds-test.com
 9aeed2c26d0c3ba3baf22dfa9568c451  ../regression-tests/zones/2.0.192.in-addr.arpa
 99c73e8b5db5781fec1ac3fa6a2662a9  ../regression-tests/zones/cryptokeys.org
 1f9e19be0cff67330f3a0a5347654f91  ../regression-tests/zones/hiddencryptokeys.org
-962d2cdbf29ad233ca3db01e4fae4941  ../modules/tinydnsbackend/data
-8cfc020e1704b26846e661248ac03fe0  ../modules/tinydnsbackend/data.cdb
+c8fd45e8daa358b75369ddb01de59f5c  ../modules/tinydnsbackend/data
+d3ee56de36a61163c5df4590b1cdfd75  ../modules/tinydnsbackend/data.cdb
