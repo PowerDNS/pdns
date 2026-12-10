@@ -41,7 +41,7 @@ class TestDOH3(DOH3Common, QUICTests, DNSDistTest):
     addAction("drop.doq.tests.powerdns.com.", DropAction())
     addAction("refused.doq.tests.powerdns.com.", RCodeAction(DNSRCode.REFUSED))
     addAction("spoof.doq.tests.powerdns.com.", SpoofAction("1.2.3.4"))
-    addAction(HTTPHeaderRule("X-PowerDNS", "^[a]{5}$"), SpoofAction("2.3.4.5"))
+    addAction(HTTPHeaderRule("X-PowerDNS", "^[a]{5}$"), SpoofAction("2.3.4.5", {ttl=3600}))
     addAction(HTTPPathRule("/PowerDNS"), SpoofAction("3.4.5.6"))
     addAction(HTTPPathRegexRule("^/PowerDNS-[0-9]"), SpoofAction("6.7.8.9"))
     addAction("http-status-action.doh3.tests.powerdns.com.", HTTPStatusAction(200, "Plaintext answer", "text/plain"))
@@ -88,7 +88,7 @@ class TestDOH3(DOH3Common, QUICTests, DNSDistTest):
         expectedResponse.answer.append(rrset)
 
         # this header should match
-        (_, receivedResponse) = self.sendDOH3Query(
+        (rawResponse, receivedHeaders) = self.sendDOH3Query(
             self._doqServerPort,
             self._dohBaseURL,
             query=query,
@@ -96,8 +96,12 @@ class TestDOH3(DOH3Common, QUICTests, DNSDistTest):
             useQueue=False,
             caFile=self._caCert,
             customHeaders={"x-powerdnS": "aaaaa"},
+            rawResponse=True,
         )
+        receivedResponse = dns.message.from_wire(rawResponse)
         self.assertEqual(receivedResponse, expectedResponse)
+        self.assertIn(b"cache-control", receivedHeaders)
+        self.assertEqual(receivedHeaders[b"cache-control"], b"max-age=3600")
 
         expectedQuery = dns.message.make_query(name, "A", "IN", use_edns=True, payload=4096)
         expectedQuery.flags &= ~dns.flags.RD
@@ -323,6 +327,8 @@ query_rules:
       type: "Spoof"
       ips:
         - "1.2.3.4"
+      vars:
+        ttl: 3600
   - name: "No backend"
     selector:
       type: "QName"
@@ -346,6 +352,9 @@ response_rules:
         """
         name = "spoof.doq.tests.powerdns.com."
         query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        expectedResponse = dns.message.make_response(query)
+        rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.A, "1.2.3.4")
+        expectedResponse.answer.append(rrset)
         (receivedResponse, receivedHeaders) = self.sendDOH3Query(
             self._doqServerPort,
             self._dohBaseURL,
@@ -355,8 +364,12 @@ response_rules:
             rawResponse=True,
         )
         self.assertTrue(receivedResponse)
+        receivedResponse = dns.message.from_wire(receivedResponse)
+        self.assertEqual(receivedResponse, expectedResponse)
         self.assertEqual(receivedHeaders[b":status"], b"200")
         self.assertEqual(receivedHeaders.get(b"access-control-allow-origin"), b"*")
+        self.assertIn(b"cache-control", receivedHeaders)
+        self.assertEqual(receivedHeaders[b"cache-control"], b"max-age=3600")
 
 
 class TestDOH3ACL(DOH3Common, QUICACLTests, DNSDistTest):
