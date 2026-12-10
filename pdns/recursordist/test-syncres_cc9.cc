@@ -1217,14 +1217,14 @@ BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_ns_nxd)
 
 BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_pass2_cname_additional)
 {
-  std::unique_ptr<SyncRes> sr;
-  initSR(sr, false, false);
+  std::unique_ptr<SyncRes> resolver;
+  initSR(resolver, false, false);
 
   primeHints();
 
-  const DNSName target ("www.powerdns.com.");
+  const DNSName target("www.powerdns.com.");
 
-  sr->setAsyncCallback([&](const ComboAddress& /* ip */, const DNSName& /* domain */, int /* type */, bool /* doTCP */, bool /* sendRDQuery */, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
+  resolver->setAsyncCallback([&](const ComboAddress& /* ip */, const DNSName& /* domain */, int /* type */, bool /* doTCP */, bool /* sendRDQuery */, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
     setLWResult(res, RCode::NoError, true, false, true);
     addRecordToLW(res, "www.powerdns.com.", QType::CNAME, "chain.follow.", DNSResourceRecord::ANSWER);
     addRecordToLW(res, "www.powerdns.com.", QType::MX, "10 should.be.scrubbed.", DNSResourceRecord::ANSWER);
@@ -1233,10 +1233,10 @@ BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_pass2_cname_additional)
     return LWResult::Result::Success;
   });
 
-  const time_t now = sr->getNow().tv_sec;
+  const time_t now = resolver->getNow().tv_sec;
 
   vector<DNSRecord> ret;
-  int res = sr->beginResolve(target, QType(QType::MX), QClass::IN, ret);
+  int res = resolver->beginResolve(target, QType(QType::MX), QClass::IN, ret);
   BOOST_CHECK_EQUAL(res, RCode::NoError);
   BOOST_CHECK_EQUAL(ret.size(), 1U);
 
@@ -1250,14 +1250,14 @@ BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_pass2_cname_additional)
 
 BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_pass2_mx_additional)
 {
-  std::unique_ptr<SyncRes> sr;
-  initSR(sr, false, false);
+  std::unique_ptr<SyncRes> resolver;
+  initSR(resolver, false, false);
 
   primeHints();
 
-  const DNSName target ("www.powerdns.com.");
+  const DNSName target("www.powerdns.com.");
 
-  sr->setAsyncCallback([&](const ComboAddress& /* ip */, const DNSName& /* domain */, int /* type */, bool /* doTCP */, bool /* sendRDQuery */, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
+  resolver->setAsyncCallback([&](const ComboAddress& /* ip */, const DNSName& /* domain */, int /* type */, bool /* doTCP */, bool /* sendRDQuery */, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
     setLWResult(res, RCode::NoError, true, false, true);
     addRecordToLW(res, "scrub.powerdns.com.", QType::MX, "10 should.be.scrubbed.", DNSResourceRecord::ANSWER);
     addRecordToLW(res, "should.be.scrubbed.", QType::A, "192.0.2.1", DNSResourceRecord::ADDITIONAL, 3600);
@@ -1265,10 +1265,10 @@ BOOST_AUTO_TEST_CASE(test_records_sanitization_scrubs_pass2_mx_additional)
     return LWResult::Result::Success;
   });
 
-  const time_t now = sr->getNow().tv_sec;
+  const time_t now = resolver->getNow().tv_sec;
 
   vector<DNSRecord> ret;
-  int res = sr->beginResolve(target, QType(QType::MX), QClass::IN, ret);
+  int res = resolver->beginResolve(target, QType(QType::MX), QClass::IN, ret);
   BOOST_CHECK_EQUAL(res, RCode::NoError);
   BOOST_CHECK_EQUAL(ret.size(), 0U);
 
