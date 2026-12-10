@@ -99,6 +99,7 @@ text0			IN	TXT	"k=rsa; p=one"
 text1			IN	TXT	"k=rsa\; p=one"
 text2			IN	TXT	"k=rsa\\; p=one"
 text3			IN	TXT	"k=rsa\\\; p=one"
+text4			IN	TXT	"\097 is \\097"
 ;
 host.*.sub		IN	A	192.168.6.1
 ;
