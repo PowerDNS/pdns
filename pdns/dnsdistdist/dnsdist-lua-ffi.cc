@@ -315,7 +315,7 @@ dnsdist_ffi_protocol_type dnsdist_ffi_dnsquestion_get_protocol(const dnsdist_ffi
       break;
     }
   }
-  return dnsdist_ffi_protocol_type_doudp;
+  return dnsdist_ffi_protocol_type_unknown;
 }
 
 bool dnsdist_ffi_dnsquestion_get_skip_cache(const dnsdist_ffi_dnsquestion_t* dnsQuestion)
