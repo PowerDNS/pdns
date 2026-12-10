@@ -4654,7 +4654,6 @@ void SyncRes::sanitizeRecords(const std::string& prefix, LWResult& lwr, const DN
         allowedAnswerNames.insert(rec->d_name);
         lwr.d_isDNAMEAnswer = true;
       }
-      allowAdditionalEntry(allowedAdditionals, *rec);
     }
 
     /* dealing with the records in authority */
@@ -4751,6 +4750,7 @@ void SyncRes::sanitizeRecordsPass2(const std::string& prefix, LWResult& lwr, con
         LOG(prefix << qname << ": Removing irrelevent record '" << rec->toString() << "' in the ANSWER section received from " << auth << endl);
         skipvec[counter] = true;
         ++skipCount;
+        continue;
       }
       // If we have a CNAME, skip answer records for the requested type
       if (cnameSeen && rec->d_type == qtype && rec->d_name == qname && qtype != QType::CNAME) {
@@ -4759,6 +4759,7 @@ void SyncRes::sanitizeRecordsPass2(const std::string& prefix, LWResult& lwr, con
         ++skipCount;
         continue;
       }
+      allowAdditionalEntry(allowedAdditionals, *rec);
     }
     if (rec->d_place == DNSResourceRecord::AUTHORITY && rec->d_type == QType::NS) {
       if (!acceptDelegation) {
@@ -4775,7 +4776,7 @@ void SyncRes::sanitizeRecordsPass2(const std::string& prefix, LWResult& lwr, con
       allowAdditionalEntry(allowedAdditionals, *rec);
     }
     /* dealing with the records in additional */
-    else if (rec->d_place == DNSResourceRecord::ADDITIONAL) {
+    if (rec->d_place == DNSResourceRecord::ADDITIONAL) {
       if (allowedAdditionals.count(rec->d_name) == 0) {
         LOG(prefix << qname << ": Removing irrelevant record '" << rec->toString() << "' in the ADDITIONAL section received from " << auth << endl);
         skipvec[counter] = true;
