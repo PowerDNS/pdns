@@ -85,27 +85,20 @@ struct CookieEntry
   ComboAddress d_address;
   mutable pdns::AddressAndInterface d_localaddress; // The address we were bound to, see RFC 9018
   mutable EDNSCookiesOpt d_cookie; // Contains both client and server cookie
-  time_t d_lastused{};
+  time_t d_lastset{};
   Support d_support{Support::Unsupported};
 };
 
 class CookieStore : public multi_index_container<CookieEntry,
                                                  indexed_by<ordered_unique<tag<ComboAddress>, member<CookieEntry, ComboAddress, &CookieEntry::d_address>>,
-                                                            ordered_non_unique<tag<time_t>, member<CookieEntry, time_t, &CookieEntry::d_lastused>>>>
+                                                            ordered_non_unique<tag<time_t>, member<CookieEntry, time_t, &CookieEntry::d_lastset>>>>
 {
 public:
-  void setLastUsed(iterator iter, time_t timestamp)
-  {
-    modify(iter, [=](CookieEntry& entry) {
-      entry.d_lastused = timestamp;
-    });
-  }
-
   void setSupport(iterator iter, CookieEntry::Support support, time_t timestamp)
   {
     modify(iter, [=](CookieEntry& entry) {
       entry.d_support = support;
-      entry.d_lastused = timestamp;
+      entry.d_lastset = timestamp;
     });
   }
 
