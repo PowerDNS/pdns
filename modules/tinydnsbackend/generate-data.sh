@@ -39,7 +39,13 @@ cd $startdir
 for zone in $(grep 'zone ' ../../regression-tests/named.conf | cut -f2 -d\")
 do
   $TCPCLIENT 127.0.0.1 5300 $AXFRGET $zone $zone.out $zone.out.tmp
-  LC_ALL=C sort $zone.out >> data
+  # axfr-get only performs name decompression in the contents of SOA, NS,
+  # CNAME, PTR and MX records. This leaves MB, MG, MR and MINFO records
+  # unchanged. Attempting to decompress their contents later on would,
+  # at best, produce incorrect data, and at worst, trigger defenses against
+  # ill-formed data. We filter them here.
+  LC_ALL=C sort $zone.out | \
+    awk -F: '{if($3==8||$3==7||$3==9||$3==14)next;print}' >> data
   rm $zone.out
 done
 
