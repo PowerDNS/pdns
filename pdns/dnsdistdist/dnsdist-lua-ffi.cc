@@ -294,26 +294,28 @@ dnsdist_ffi_protocol_type dnsdist_ffi_dnsquestion_get_protocol(const dnsdist_ffi
 {
   if (dnsQuestion != nullptr) {
     auto proto = dnsQuestion->dq->getProtocol();
-    if (proto == dnsdist::Protocol::DoUDP) {
+    switch (proto.toNumber()) {
+    case dnsdist::Protocol::DoUDP:
       return dnsdist_ffi_protocol_type_doudp;
-    }
-    if (proto == dnsdist::Protocol::DoTCP) {
+    case dnsdist::Protocol::DoTCP:
       return dnsdist_ffi_protocol_type_dotcp;
-    }
-    if (proto == dnsdist::Protocol::DNSCryptUDP) {
+    case dnsdist::Protocol::DNSCryptUDP:
       return dnsdist_ffi_protocol_type_dnscryptudp;
-    }
-    if (proto == dnsdist::Protocol::DNSCryptTCP) {
+    case dnsdist::Protocol::DNSCryptTCP:
       return dnsdist_ffi_protocol_type_dnscrypttcp;
-    }
-    if (proto == dnsdist::Protocol::DoT) {
+    case dnsdist::Protocol::DoT:
       return dnsdist_ffi_protocol_type_dot;
-    }
-    if (proto == dnsdist::Protocol::DoH) {
+    case dnsdist::Protocol::DoH:
       return dnsdist_ffi_protocol_type_doh;
+    case dnsdist::Protocol::DoQ:
+      return dnsdist_ffi_protocol_type_doq;
+    case dnsdist::Protocol::DoH3:
+      return dnsdist_ffi_protocol_type_doh3;
+    default:
+      break;
     }
   }
-  return dnsdist_ffi_protocol_type_doudp;
+  return dnsdist_ffi_protocol_type_unknown;
 }
 
 bool dnsdist_ffi_dnsquestion_get_skip_cache(const dnsdist_ffi_dnsquestion_t* dnsQuestion)

@@ -63,6 +63,9 @@ typedef enum {
  dnsdist_ffi_protocol_type_dnscrypttcp = 3,
  dnsdist_ffi_protocol_type_dot = 4,
  dnsdist_ffi_protocol_type_doh = 5,
+ dnsdist_ffi_protocol_type_doq = 6,
+ dnsdist_ffi_protocol_type_doh3 = 7,
+ dnsdist_ffi_protocol_type_unknown = 255,
 } dnsdist_ffi_protocol_type;
 
 /* Unless specified otherwise, functions taking a dnsdist_ffi_dnsquestion_t* can be used with a dnsdist_ffi_response_t* pointer as well */
