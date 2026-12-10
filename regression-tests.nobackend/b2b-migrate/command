@@ -1,0 +1,115 @@
+#! /usr/bin/env bash
+
+tmpdir=b2b-migrate/tmp
+# tinydns not enabled yet due to reasons.
+#src_backends="bind gsqlite3 lmdb tinydns"
+src_backends="bind gsqlite3 lmdb"
+dst_backends="bind gsqlite3 lmdb"
+
+common_config() {
+    cat > ${tmpdir}/pdns.conf << __EOF__
+module-dir=$PDNS_MODULE_PATH
+launch=
+__EOF__
+}
+
+bind_config() {
+    cat >> ${tmpdir}/pdns.conf << __EOF__
+launch+=bind
+bind-config=${tmpdir}/named.conf
+__EOF__
+    cat > ${tmpdir}/named.conf << __EOF__
+options {
+    directory "${tmpdir}";
+};
+zone "example.com" {
+    type primary;
+    file "example.com";
+};
+__EOF__
+}
+
+bind_backend_setup() {
+    true
+}
+
+gsqlite3_config() {
+    cat >> ${tmpdir}/pdns.conf << __EOF__
+launch+=gsqlite3
+gsqlite3-database=${tmpdir}/pdns.sqlite3
+__EOF__
+}
+
+gsqlite3_backend_setup() {
+    rm -f ${tmpdir}/pdns.sqlite3
+    sqlite3 ${tmpdir}/pdns.sqlite3 < ../modules/gsqlite3backend/schema.sqlite3.sql
+    echo ANALYZE\; | sqlite3 ${tmpdir}/pdns.sqlite3
+}
+
+lmdb_config() {
+    cat >> ${tmpdir}/pdns.conf << __EOF__
+launch+=lmdb
+lmdb-filename=${tmpdir}/pdns.lmdb
+lmdb-random-ids=yes
+__EOF__
+}
+
+lmdb_backend_setup() {
+    rm -f ${tmpdir}/pdns.lmdb*
+}
+
+tinydns_config() {
+    cat >> ${tmpdir}/pdns.conf << __EOF__
+launch+=tinydns
+tinydns-dbfile=../modules/tinydnsbackend/data.cdb
+__EOF__
+}
+
+tinydns_backend_setup() {
+    true
+}
+
+mkdir -p ${tmpdir}
+
+for src in ${src_backends}
+do
+    for dst in ${dst_backends}
+    do
+        if test $src = $dst
+        then
+            continue
+        fi
+
+        printf "\\n\\n== Testing migration from $src to $dst\\n\\n\\n"
+
+        # Setup a configuration with the source backend only
+        common_config
+        ${src}_config
+        ${src}_backend_setup
+
+        $PDNSUTIL -q --config-dir=${tmpdir} zone load example.com ../regression-tests/zones/example.com
+        #$PDNSUTIL --config-dir=${tmpdir} zone check example.com
+        $PDNSUTIL --config-dir=${tmpdir} zone show example.com > ${tmpdir}/before
+        # reduce diff
+        test $src = bind && echo 'Metadata items: None' >> ${tmpdir}/before
+        $PDNSUTIL --config-dir=${tmpdir} zone list example.com | sort >> ${tmpdir}/before
+
+        # Setup a configuration with both backends
+        common_config
+        ${src}_config
+        ${dst}_config
+        ${dst}_backend_setup
+
+        $PDNSUTIL --config-dir=${tmpdir} b2b-migrate ${src} ${dst}
+
+        # Setup a configuration with the destination backend only
+        common_config
+        ${dst}_config
+        $PDNSUTIL --config-dir=${tmpdir} zone show example.com > ${tmpdir}/after
+        $PDNSUTIL --config-dir=${tmpdir} zone list example.com | sort >> ${tmpdir}/after
+
+        diff -u ${tmpdir}/before ${tmpdir}/after | sed '1d;2d;/^[ @]/d'
+    done
+done
+
+rm -fR ${tmpdir}

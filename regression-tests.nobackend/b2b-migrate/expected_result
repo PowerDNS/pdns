@@ -1,0 +1,76 @@
+
+
+== Testing migration from bind to gsqlite3
+
+
+Moving zone(s) from bind to gsqlite3
+Processing 'example.com'
+Copied 20183 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Moved 0 TSIG key(s)
+Remember to drop the old backend and run 'pdnsutil zone rectify-all'
+
+
+== Testing migration from bind to lmdb
+
+
+Moving zone(s) from bind to lmdb
+Processing 'example.com'
+Copied 20183 record(s), 0 comment(s), 0 metadata(s) and 0 cryptokey(s)
+Moved 0 TSIG key(s)
+Remember to drop the old backend and run 'pdnsutil zone rectify-all'
+-text1.example.com.	120	IN	TXT	"k=rsa\; p=one"
++text1.example.com.	120	IN	TXT	"k=rsa; p=one"
+-text3.example.com.	120	IN	TXT	"k=rsa\\\; p=one"
++text3.example.com.	120	IN	TXT	"k=rsa\\; p=one"
+
+
+== Testing migration from gsqlite3 to bind
+
+
+-This is a Native zone
++This is a Master zone
++Last SOA serial number we notified: 0 != 2847484148 (serial in the database)
+-Metadata items: 
+-	SOA-EDIT-API	DEFAULT
+-text4.example.com.	120	IN	TXT	"\097 is \\097"
++text4.example.com.	120	IN	TXT	"a is \\097"
+
+
+== Testing migration from gsqlite3 to lmdb
+
+
+Moving zone(s) from gsqlite3 to lmdb
+Processing 'example.com'
+Copied 20171 record(s), 0 comment(s), 1 metadata(s) and 0 cryptokey(s)
+Moved 0 TSIG key(s)
+Remember to drop the old backend and run 'pdnsutil zone rectify-all'
+-text1.example.com.	120	IN	TXT	"k=rsa\; p=one"
++text1.example.com.	120	IN	TXT	"k=rsa; p=one"
+-text3.example.com.	120	IN	TXT	"k=rsa\\\; p=one"
+-text4.example.com.	120	IN	TXT	"\097 is \\097"
++text3.example.com.	120	IN	TXT	"k=rsa\\; p=one"
++text4.example.com.	120	IN	TXT	"a is \\097"
+
+
+== Testing migration from lmdb to bind
+
+
+-This is a Native zone
++This is a Master zone
++Last SOA serial number we notified: 0 != 2847484148 (serial in the database)
+-Metadata items: 
+-	SOA-EDIT-API	DEFAULT
+-text1.example.com.	120	IN	TXT	"k=rsa; p=one"
++text1.example.com.	120	IN	TXT	"k=rsa\; p=one"
+-text3.example.com.	120	IN	TXT	"k=rsa\\; p=one"
++text3.example.com.	120	IN	TXT	"k=rsa\\\; p=one"
+
+
+== Testing migration from lmdb to gsqlite3
+
+
+Moving zone(s) from lmdb to gsqlite3
+Processing 'example.com'
+Copied 20171 record(s), 0 comment(s), 1 metadata(s) and 0 cryptokey(s)
+Moved 0 TSIG key(s)
+Remember to drop the old backend and run 'pdnsutil zone rectify-all'
