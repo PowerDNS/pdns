@@ -1,0 +1,6 @@
+This test checks that the example.com test zone can be migrated from one
+backend to another using pdnsutil b2b-migrate without data loss.
+
+Note that, depending on the backend combination, some records containing
+escape sequences may appear in the destination backend with a different,
+albeit functionally equivalent, representation.
