@@ -502,9 +502,9 @@ do not chain more requests to it but send a new request instead. The reasoning i
 that an answer to this request will arrive, we better find an alternative authoritative server to
 send the query to.
 
-If an answer to an old chain arrives it is processed with some jitter introduced to spread the
+If an answer to an old chain arrives, it is processed with some jitter introduced to spread the
 network traffic. This is to protect the client side networking of :program:`Recursor`: processing
-several thousand big answers at the same time may result in the client networking side being
+several thousand large answers at the same time may result in the client networking side being
 overwhelmed.  If that mechanism is not enough, :ref:`setting-yaml-recursor.max_chain_length` can be
 set to reduce the maximum size of chains at the cost of creating more traffic to authoritative
 servers.
