@@ -2549,6 +2549,49 @@ static bool cachedEntryContainsRecordsExpandedFromAWildcard(const DNSName& name,
   return false;
 }
 
+enum class ExpandedFromAWildcardResult : uint8_t
+{
+  NotExpanded,
+  ExpandedOntoItself,
+  Expanded,
+};
+
+static ExpandedFromAWildcardResult isRecordExpandedFromAWildcard(const std::vector<DNSRecord>& records, const DNSName& name)
+{
+  for (const auto& rec : records) {
+    if (rec.d_type != QType::RRSIG) {
+      continue;
+    }
+
+    auto rrsig = getRR<RRSIGRecordContent>(rec);
+    if (!rrsig) {
+      continue;
+    }
+
+    if (rec.d_name != name) {
+      continue;
+    }
+
+    const auto labelCount = rec.d_name.countLabels();
+    /* As illustrated in rfc4035's Appendix B.6, the RRSIG label
+       count can be lower than the name's label count if it was
+       synthesized from the wildcard. Note that the difference might
+       be larger than 1. */
+    if (isWildcardExpanded(labelCount, *rrsig)) {
+      /* If we have a wildcard expanded onto itself, we don't need to prove
+         that the exact name doesn't exist because it actually does.
+         We still want to gather the corresponding NSEC/NSEC3 records
+         to pass them to our client in case it wants to validate by itself.
+      */
+      if (isWildcardExpandedOntoItself(rec.d_name, labelCount, *rrsig)) {
+        return ExpandedFromAWildcardResult::ExpandedOntoItself;
+      }
+      return ExpandedFromAWildcardResult::Expanded;
+    }
+  }
+  return ExpandedFromAWildcardResult::NotExpanded;
+}
+
 static void checkIfAnswerContainsRecordsExpandedFromAWildcard(LWResult& lwr, const DNSName& qname, const std::unordered_set<DNSName>& cnames)
 {
   // names that might be expanded from a wildcard, and thus require denial of existence proof
@@ -2580,9 +2623,9 @@ static void checkIfAnswerContainsRecordsExpandedFromAWildcard(LWResult& lwr, con
     /* As illustrated in rfc4035's Appendix B.6, the RRSIG label
        count can be lower than the name's label count if it was
        synthesized from the wildcard. Note that the difference might
-       be > 1. */
+       be larger than 1. */
     if (auto wcIt = wildcardCandidates.find(rec.d_name); wcIt != wildcardCandidates.end() && isWildcardExpanded(labelCount, *rrsig)) {
-      /* if we have a wildcard expanded onto itself, we don't need to prove
+      /* If we have a wildcard expanded onto itself, we don't need to prove
          that the exact name doesn't exist because it actually does.
          We still want to gather the corresponding NSEC/NSEC3 records
          to pass them to our client in case it wants to validate by itself.
@@ -4606,11 +4649,32 @@ void SyncRes::sanitizeRecords(const std::string& prefix, LWResult& lwr, const DN
     // Disallow QType DNAME in non-answer section or containing an answer that is not a parent of or equal to the question name
     // i.e. disallowed bar.example.com. DNAME bar.example.net. when asking foo.example.com
     // But allow it when asking for foo.bar.example.com.
-    if (rec->d_type == QType::DNAME && (rec->d_place != DNSResourceRecord::ANSWER || !qname.isPartOf(rec->d_name))) {
-      LOG(prefix << qname << ": Removing invalid DNAME record '" << rec->toString() << "' in the " << DNSResourceRecord::placeString(rec->d_place) << " section received from " << auth << endl);
-      skipvec[counter] = true;
-      ++skipCount;
-      continue;
+    if (rec->d_type == QType::DNAME) {
+      if (rec->d_place != DNSResourceRecord::ANSWER || !qname.isPartOf(rec->d_name)) {
+        LOG(prefix << qname << ": Removing invalid DNAME record '" << rec->toString() << "' in the " << DNSResourceRecord::placeString(rec->d_place) << " section received from " << auth << endl);
+        skipvec[counter] = true;
+        ++skipCount;
+        continue;
+      }
+
+      /* RFC 6672 section 3.3 is quite clear: "The use of DNAME in conjunction with wildcards is discouraged[RFC4592].
+         Thus, records of the form "*.example.com DNAME example.net" SHOULD NOT be used.
+         The interaction between the expansion of the wildcard and the
+         redirection of the DNAME is non-deterministic.  Due to the fact that
+         the processing is non-deterministic, DNSSEC validating resolvers may
+         not be able to validate a wildcarded DNAME.
+
+         A server MAY give a warning that the behavior is unspecified if such
+         a wildcarded DNAME is loaded.  The server MAY refuse it, refuse to
+         load the zone, or refuse dynamic updates."
+      */
+      auto result = isRecordExpandedFromAWildcard(lwr.d_records, rec->d_name);
+      if (result == ExpandedFromAWildcardResult::Expanded || result == ExpandedFromAWildcardResult::ExpandedOntoItself) {
+        LOG(prefix << qname << ": Removing invalid wildcard-expanded DNAME record '" << rec->toString() << "' in the " << DNSResourceRecord::placeString(rec->d_place) << " section received from " << auth << endl);
+        skipvec[counter] = true;
+        ++skipCount;
+        continue;
+      }
     }
 
     /* dealing with the records in answer */
