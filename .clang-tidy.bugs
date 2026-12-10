@@ -44,7 +44,7 @@ CheckOptions:
   - key: cppcoreguidelines-explicit-virtual-functions.IgnoreDestructors
     value: 'true'
   - key: bugprone-easily-swappable-parameters.MinimumLength
-    value: '2'
+    value: '3'
   - key: bugprone-sizeof-expression.WarnOnSizeOfConstant
     value: 'true'
   - key: bugprone-argument-comment.CommentBoolLiterals

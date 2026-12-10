@@ -1,0 +1,26 @@
+---
+name: "SAST scan"
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  push:
+    tags:
+    - 'auth-*'
+    - 'dnsdist-*'
+    - 'rec-*'
+
+permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
+  contents: read
+
+jobs:
+  call-sast-scanner:
+    uses: PowerDNS/pdns/.github/workflows/sast-reusable.yml@master
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ['auth', 'rec', 'dnsdist']
+    with:
+      product: ${{ matrix.product }}
+      ref: ${{ github.ref_name }}
+      hash: ${{ github.sha }}

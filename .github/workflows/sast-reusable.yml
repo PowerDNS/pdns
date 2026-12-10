@@ -1,0 +1,197 @@
+---
+name: "SAST scan"
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        required: true
+        description: Product to build
+        type: string
+      ref:
+        description: git ref to checkout
+        type: string
+        required: true
+      hash:
+        description: SHA of the corresponding git commit ID
+        type: string
+        required: true
+
+permissions: # least privileges, see https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#permissions
+  contents: read
+
+env:
+  BUILDER_VERSION: '0.0.0-git1'
+
+jobs:
+  analyze:
+    name: Analyze ${{ inputs.product }} - ${{ inputs.ref }}
+    if: ${{ !github.event.schedule || vars.SCHEDULED_SAST_ANALYSIS }}
+    runs-on: ubuntu-26.04
+
+    permissions:
+      contents: read  # for actions/checkout to fetch code
+
+    strategy:
+      fail-fast: false
+
+    env:
+      COMPILER: gcc
+      UNIT_TESTS: no
+      FUZZING_TARGETS: no
+      COVERAGE: no
+      OPTIMIZATIONS: no
+      # for clang-tidy only, not compilation
+      CLANG_VERSION: '21'
+      CARGO_USE_DEV: 1
+      REPO_HOME: ${{ github.workspace }}
+      REF_NAME: ${{ inputs.ref }}
+      COMMIT_HASH: ${{ inputs.hash }}
+      WORKFLOW_REF: ${{ github.workflow_ref }}
+      WORKFLOW_HASH: ${{ github.workflow_sha }}
+
+    steps:
+    - uses: PowerDNS/pdns/set-ubuntu-mirror@meta
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 1
+        submodules: recursive
+        persist-credentials: false
+        ref: ${{ inputs.ref }}
+
+    - name: Update repository metadata
+      run: |
+        sudo apt-get update
+
+    - name: Install python invoke and needed libs
+      run: |
+        sudo apt-get -qq -y --no-install-recommends install python3 python3-pip python3-invoke python3-git python3-unidiff python3-yaml ccache
+
+    - name: Install clang-tidy tools
+      run: |
+        inv install-clang-tidy-tools
+
+    - name: set up build
+      uses: ./.github/actions/cache
+      with:
+        cache-key-base: ${{ inputs.product }}-ccache-sast
+
+    # Auth
+    ## Build auth
+    - name: Install dependencies for auth
+      if: inputs.product == 'auth'
+      run: |
+        inv install-auth-build-deps
+    - name: Autoreconf auth
+      if: inputs.product == 'auth'
+      run: |
+        inv ci-autoconf
+    - name: Configure auth
+      if: inputs.product == 'auth'
+      run: |
+        inv ci-auth-configure
+    - name: Build auth
+      if: inputs.product == 'auth'
+      run: |
+        inv ci-auth-build
+    - name: Print ccache stats
+      if: inputs.product == 'auth'
+      run: ccache -s
+
+    ## Scan auth
+    - name: Run SAST scanner for auth
+      if: inputs.product == 'auth'
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database . --export-fixes $REPO_HOME/sast-auth-clang-fixes.yml --base-directory $REPO_HOME
+
+    - name: Generate SAST reports for auth
+      if: inputs.product == 'auth'
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-auth-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-auth-report.yml --output-md-file $REPO_HOME/sast-auth-report.md --build-id $REF_NAME --commit-hash $COMMIT_HASH --workflow-id $WORKFLOW_REF --workflow-hash $WORKFLOW_HASH --clang-tidy-binary clang-tidy-${CLANG_VERSION}
+
+    # DNSdist
+    ## build dnsdist
+    - name: Install dependencies for dnsdist
+      if: inputs.product == 'dnsdist'
+      run: |
+        inv install-dnsdist-build-deps --skipXDP
+    - run: inv ci-install-rust $REPO_HOME
+      if: inputs.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+    - run: inv ci-build-and-install-quiche $REPO_HOME
+      if: inputs.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+    - name: install pip build dependencies
+      if: inputs.product == 'dnsdist'
+      uses: ./.github/actions/pip-build-dependencies
+      with:
+        venv-parent: ${{ env.REPO_HOME }}
+        working-directory: .
+    - name: Configure dnsdist
+      if: inputs.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+      run: |
+        inv ci-dnsdist-configure full build --skipDist
+    - name: Build dnsdist
+      if: inputs.product == 'dnsdist'
+      working-directory: ./pdns/dnsdistdist/
+      run: |
+        inv ci-dnsdist-run-ninja build
+    - name: Print ccache stats
+      if: inputs.product == 'dnsdist'
+      run: ccache -s
+
+    ## Scan dnsdist
+    - name: Run SAST scanner for dnsdist
+      if: inputs.product == 'dnsdist'
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database pdns/dnsdistdist/build --export-fixes $REPO_HOME/sast-dnsdist-clang-fixes.yml --base-directory $REPO_HOME
+
+    - name: Generate SAST reports for dnsdist
+      if: inputs.product == 'dnsdist'
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-dnsdist-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-dnsdist-report.yml --output-md-file $REPO_HOME/sast-dnsdist-report.md --build-id $REF_NAME --commit-hash $COMMIT_HASH --workflow-id $WORKFLOW_REF --workflow-hash $WORKFLOW_HASH --clang-tidy-binary clang-tidy-${CLANG_VERSION}
+
+    # Recursor
+    ## build rec
+    - name: Install dependencies for rec
+      if: inputs.product == 'rec'
+      run: |
+        inv install-rec-build-deps
+    - run: inv ci-install-rust $REPO_HOME
+      if: inputs.product == 'rec'
+      working-directory: ./pdns/recursordist/
+    - name: install pip build dependencies
+      if: inputs.product == 'rec'
+      uses: ./.github/actions/pip-build-dependencies
+      with:
+        venv-parent: ${{ env.REPO_HOME }}
+        working-directory: .
+    - name: Configure rec
+      if: inputs.product == 'rec'
+      working-directory: ./pdns/recursordist/
+      run: |
+        inv ci-rec-configure full build --skipDist
+    - name: Build rec
+      if: inputs.product == 'rec'
+      working-directory: ./pdns/recursordist/
+      run: |
+        CONCURRENCY=4 inv ci-rec-run-ninja build
+    - name: Print ccache stats
+      if: inputs.product == 'rec'
+      run: ccache -s
+
+    ## Scan rec
+    - name: Run SAST scanner for recursor
+      if: inputs.product == 'rec'
+      run: python .github/scripts/sast-scanner.py --config-file .clang-tidy.bugs --clang-tidy-binary clang-tidy-${CLANG_VERSION} --database pdns/recursordist/build --export-fixes $REPO_HOME/sast-recursor-clang-fixes.yml --base-directory $REPO_HOME
+
+    - name: Generate SAST reports for recursor
+      if: inputs.product == 'rec'
+      run: python3 .github/scripts/clang-tidy-fixes-to-sast-report.py --base-directory $REPO_HOME --fixes-file $REPO_HOME/sast-recursor-clang-fixes.yml --output-yaml-file $REPO_HOME/sast-recursor-report.yml --output-md-file $REPO_HOME/sast-recursor-report.md --build-id $REF_NAME --commit-hash $COMMIT_HASH --workflow-id $WORKFLOW_REF --workflow-hash $WORKFLOW_HASH --clang-tidy-binary clang-tidy-${CLANG_VERSION}
+
+    # Upload SAST reports
+    - name: Upload reports
+      uses: actions/upload-artifact@v7
+      with:
+        name: sast-${{ inputs.product }}
+        path: ${{ env.REPO_HOME }}/sast-*
+        if-no-files-found: error
+        retention-days: 30
