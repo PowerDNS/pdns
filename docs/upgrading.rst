@@ -86,6 +86,11 @@ Lua record serialization changes
 
 When serializing large Lua records for AXFR, instead of splitting them in 255-byte chunks, and hoping the other end will reassemble the result into something which is still valid Lua code, PowerDNS will now try to split the contents on whitespace boundaries, which ought to be less error-prone at reassembly time, regardless of the value of :ref:`setting-lua-records-insert-whitespace`. Note that a split on a non-whitespace boundary can still happen, if there are more than 255 contiguous characters without any form of whitespace in the code.
 
+Compression disabled in outgoing AXFR
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+In order to provide better interoperability with some clients, name compression is now disabled by default in outgoing AXFR. The previous behaviour of enabling compression can be restored with the new :ref:`setting-enable-axfr-compression` option.
+
 5.0.x to 5.1.x
 --------------
 
