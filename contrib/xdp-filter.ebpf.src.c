@@ -13,7 +13,6 @@
 #include "xdp.h"
 
 #define DISABLE_LOGGING 1
-#define UseXsk 1
 
 #if !defined(DDIST_MAPS_SIZE)
 #define DDIST_MAPS_SIZE 1024
@@ -73,7 +72,6 @@ struct {
   __uint(value_size, sizeof(struct map_value));
 } cidr6filter SEC(".maps");
 
-#ifdef UseXsk
 // /sys/fs/bpf/dnsdist/xskmap
 struct {
   __uint(type, BPF_MAP_TYPE_XSKMAP);
@@ -97,9 +95,6 @@ struct {
   __type(key, struct IPv6AndPort);
   __type(value, bool);
 } xskDestinationsV6 SEC(".maps");
-#endif /* UseXsk */
-
-#define COMPARE_PORT(x, p) ((x) == bpf_htons(p))
 
 /*
  * Recalculate the checksum
@@ -211,15 +206,16 @@ static inline enum xdp_action parseIPV4([[maybe_unused]] struct xdp_md* ctx, str
   struct iphdr* ipv4;
   struct udphdr* udp = NULL;
   struct dnshdr* dns = NULL;
-  if (!(ipv4 = parse_iphdr(c))) {
+  ipv4 = parse_iphdr(c);
+  if (ipv4 == NULL) {
     return XDP_PASS;
   }
   switch (ipv4->protocol) {
   case IPPROTO_UDP: {
-    if (!(udp = parse_udphdr(c))) {
+    udp = parse_udphdr(c);
+    if (udp == NULL) {
       return XDP_PASS;
     }
-#ifdef UseXsk
     struct IPv4AndPort v4Dest;
     memset(&v4Dest, 0, sizeof(v4Dest));
     v4Dest.port = udp->dest;
@@ -227,23 +223,16 @@ static inline enum xdp_action parseIPV4([[maybe_unused]] struct xdp_md* ctx, str
     if (!bpf_map_lookup_elem(&xskDestinationsV4, &v4Dest)) {
       return XDP_PASS;
     }
-#else /* UseXsk */
-#warning we should use a (per-queue? or per XskSocket object?) map to store the ports we are willing to accept
-    //if (!IN_DNS_PORT_SET(udp->dest)) {
-    //  return XDP_PASS;
-    //}
-#endif /* UseXsk */
-    if (!(dns = parse_dnshdr(c))) {
+    dns = parse_dnshdr(c);
+    if (dns == NULL) {
       return XDP_DROP;
     }
     break;
   }
 
-#ifdef UseXsk
   case IPPROTO_TCP: {
     return XDP_PASS;
   }
-#endif /* UseXsk */
 
   default:
     return XDP_PASS;
@@ -315,15 +304,16 @@ static inline enum xdp_action parseIPV6([[maybe_unused]] struct xdp_md* ctx, str
   struct ipv6hdr* ipv6;
   struct udphdr* udp = NULL;
   struct dnshdr* dns = NULL;
-  if (!(ipv6 = parse_ipv6hdr(c))) {
+  ipv6 = parse_ipv6hdr(c);
+  if (ipv6 == NULL) {
     return XDP_PASS;
   }
   switch (ipv6->nexthdr) {
   case IPPROTO_UDP: {
-    if (!(udp = parse_udphdr(c))) {
+    udp = parse_udphdr(c);
+    if (udp == NULL) {
       return XDP_PASS;
     }
-#ifdef UseXsk
     struct IPv6AndPort v6Dest;
     memset(&v6Dest, 0, sizeof(v6Dest));
     v6Dest.port = udp->dest;
@@ -331,23 +321,16 @@ static inline enum xdp_action parseIPV6([[maybe_unused]] struct xdp_md* ctx, str
     if (!bpf_map_lookup_elem(&xskDestinationsV6, &v6Dest)) {
       return XDP_PASS;
     }
-#else /* UseXsk */
-#warning we should use a (per-queue? or per XskSocket object?) map to store the ports we are willing to accept
-    //if (!IN_DNS_PORT_SET(udp->dest)) {
-    //  return XDP_PASS;
-    //}
-#endif /* UseXsk */
-  if (!(dns = parse_dnshdr(c))) {
+    dns = parse_dnshdr(c);
+    if (udp == NULL) {
       return XDP_DROP;
     }
     break;
   }
 
-#ifdef UseXsk
   case IPPROTO_TCP: {
     return XDP_PASS;
   }
-#endif /* UseXsk */
 
   default:
     return XDP_PASS;
@@ -408,7 +391,8 @@ int xdp_dns_filter(struct xdp_md* ctx)
   cursor_init(&c, ctx);
 
   // pass the packet if it is not an ethernet one
-  if ((eth = parse_eth(&c, &eth_proto))) {
+  eth = parse_eth(&c, &eth_proto);
+  if (eth != 0) {
     // IPv4 packets
     if (eth_proto == bpf_htons(ETH_P_IP)) {
       r = parseIPV4(ctx, &c);
@@ -426,11 +410,7 @@ int xdp_dns_filter(struct xdp_md* ctx)
 res:
   switch (r) {
   case XDP_REDIRECT:
-#ifdef UseXsk
     return bpf_redirect_map(&xsk_map, ctx->rx_queue_index, 0);
-#else
-    return XDP_PASS;
-#endif /* UseXsk */
   case XDP_TX: { // swap MAC addresses
     uint8_t swap_eth[ETH_ALEN];
     memcpy(swap_eth, eth->h_dest, ETH_ALEN);
