@@ -792,6 +792,18 @@ Setting any non-empty value here automatically sets :ref:`setting-edns-subnet-pr
 
 Enables EDNS subnet processing. If enabled, and :ref:`setting-edns-subnet-from` is empty, all addresses are allowed.
 
+.. _setting-enable-axfr-compression:
+
+``enable-axfr-compression``
+---------------------------
+
+.. versionadded:: 5.2.0
+
+-  Boolean
+-  Default: no
+
+Enable DNS name compression during outgoing AXFR. If enabled, this may cause some AXFR receivers to process some records incorrectly.
+
 .. _setting-enable-gss-tsig:
 
 ``enable-gss-tsig``

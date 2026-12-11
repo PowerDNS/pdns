@@ -224,6 +224,8 @@ static void declareArguments()
   ::arg().set("load-modules", "Load this module - supply absolute or relative path") = "";
   ::arg().set("launch", "Which backends to launch and order to query them in") = "";
   ::arg().setSwitch("disable-axfr", "Disable zonetransfers but do allow TCP queries") = "no";
+  ::arg().setSwitch("enable-axfr-compression", "Enable name compression in outgoing AXFR") = "no";
+  ::arg().set("allow-axfr-compression", "Allow zonetransfers only to these subnets") = "127.0.0.0/8,::1";
   ::arg().set("allow-axfr-ips", "Allow zonetransfers only to these subnets") = "127.0.0.0/8,::1";
   ::arg().set("only-notify", "Only send AXFR NOTIFY to these IP addresses or netmasks") = "0.0.0.0/0,::/0";
   ::arg().set("also-notify", "When notifying a zone, also notify these nameservers") = "";
@@ -880,6 +882,7 @@ static void mainthread()
 
     DNSPacket::s_udpTruncationThreshold = std::max(static_cast<uint16_t>(512), ::arg().asNum<uint16_t>("udp-truncation-threshold"));
     DNSPacket::s_doEDNSSubnetProcessing = ::arg().mustDo("edns-subnet-processing");
+    DNSPacket::s_compressDuringAXFR = ::arg().mustDo("enable-axfr-compression");
     DNSPacket::s_ECS_ACL.toMasks(::arg()["edns-subnet-from"]);
     // For backwards compatibility purposes:
     // - if edns-subnet-processing is set but edns-subnet-from isn't, assume

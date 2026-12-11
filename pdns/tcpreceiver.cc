@@ -568,6 +568,7 @@ TCPNameserver::XFRContext::XFRContext(std::unique_ptr<DNSPacket>& qry, int sock,
 void TCPNameserver::XFRContext::setupOutputPacket()
 {
   outpacket = std::unique_ptr<DNSPacket>(query->replyPacket());
+  outpacket->setAXFR(true);
   outpacket->setCompress(false);
   outpacket->d_dnssecOk=false; // RFC 5936, 2.2.5
   outpacket->d_tcp = true;

@@ -56,6 +56,7 @@
 
 bool DNSPacket::s_doEDNSSubnetProcessing;
 bool DNSPacket::s_doEDNSCookieProcessing;
+bool DNSPacket::s_compressDuringAXFR{false};
 NetmaskGroup DNSPacket::s_ECS_ACL;
 LockGuarded<string> DNSPacket::s_EDNSCookieKey;
 LockGuarded<std::vector<std::string>> DNSPacket::s_OldEDNSCookieKeys;
@@ -339,7 +340,7 @@ void DNSPacket::wrapup(bool throwsOnTruncation)
       for(pos=d_rrs.begin(); pos < d_rrs.end(); ++pos) {
         maxScopeMask = max(maxScopeMask, pos->scopeMask);
 
-        pw.startRecord(pos->dr.d_name, pos->dr.d_type, pos->dr.d_ttl, pos->dr.d_class, pos->dr.d_place);
+        pw.startRecord(pos->dr.d_name, pos->dr.d_type, pos->dr.d_ttl, pos->dr.d_class, pos->dr.d_place, !d_isAXFR || s_compressDuringAXFR);
         pos->dr.getContent()->toPacket(pw);
         if(pw.size() + optsize > (d_tcp ? 65535 : getMaxReplyLen())) {
           if (throwsOnTruncation) {

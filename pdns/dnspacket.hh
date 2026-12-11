@@ -112,6 +112,10 @@ public:
 
   vector<DNSZoneRecord*> getServiceRecords(); //!< Get a vector with all Service-style (SVCB) records
   void setCompress(bool compress);
+  void setAXFR(bool axfr)
+  {
+    d_isAXFR = axfr;
+  }
 
   std::unique_ptr<DNSPacket> replyPacket() const; //!< convenience function that creates a virgin answer packet to this question
 
@@ -171,6 +175,7 @@ public:
   static uint16_t s_udpTruncationThreshold;
   static bool s_doEDNSSubnetProcessing;
   static bool s_doEDNSCookieProcessing;
+  static bool s_compressDuringAXFR;
   static NetmaskGroup s_ECS_ACL;
   static LockGuarded<string> s_EDNSCookieKey;
   static LockGuarded<std::vector<std::string>> s_OldEDNSCookieKeys;
@@ -212,6 +217,7 @@ private:
   bool d_haveednscookie{false};
   bool d_ednscookievalid{false};
   bool d_haveednssection{false};
+  bool d_isAXFR{false};
   bool d_isQuery;
 
   Logr::log_t d_slog;
