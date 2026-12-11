@@ -1979,7 +1979,7 @@ BOOST_AUTO_TEST_CASE(test_dnssec_validation_nsec_wildcard_proof_dname)
      The CNAME variant of this issue was CVE-2026-52686; this test
      checks the DNAME variant. */
   std::unique_ptr<SyncRes> resolver;
-  initSR(resolver, true, true);
+  initSR(resolver, true);
 
   setDNSSECValidation(resolver, DNSSECMode::ValidateAll);
 
