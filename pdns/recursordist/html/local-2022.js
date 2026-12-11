@@ -185,6 +185,16 @@ function startup() {
         }
     };
 
+    var durationFormat = Intl?.DurationFormat ? new Intl.DurationFormat('en', { style: 'long' }) : null;
+
+    function formatDuration(seconds){
+        var duration = Temporal?.Duration?.from({ seconds }).round({ largestUnit: 'days' });
+        if (!durationFormat || !duration) {
+            return seconds + " seconds";
+        }
+        return durationFormat.format(duration);
+    }
+
     var version = null;
 
     function update() {
@@ -215,7 +225,7 @@ function startup() {
                     questions: data["questions"],
                     over_capacity_drops: data["over-capacity-drops"],
                     too_old: data["too-old-drops"],
-                    uptime: moment.duration(data["uptime"] * 1000.0).humanize(),
+                    uptime: formatDuration(data["uptime"]),
                     latency: data["qa-latency"] / 1000.0,
                     cpu: cpu.toFixed(2),
                     qps: qps,
