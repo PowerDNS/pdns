@@ -2496,6 +2496,12 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
           frontend->d_quicheParams.d_ccAlgo = std::move(valueStr);
         }
       }
+      {
+        std::string valueStr;
+        if (getOptionalValue<std::string>(vars, "resetKey", valueStr) > 0) {
+          frontend->d_quicheParams.d_resetKey = PacketBuffer(valueStr.begin(), valueStr.end());
+        }
+      }
 
       getOptionalValue<bool>(vars, "sendCacheControlHeaders", frontend->d_sendCacheControlHeaders);
       LuaAssociativeTable<std::string> customResponseHeaders;
@@ -2581,6 +2587,12 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
         std::string valueStr;
         if (getOptionalValue<std::string>(vars, "congestionControlAlgo", valueStr) > 0) {
           frontend->d_quicheParams.d_ccAlgo = std::move(valueStr);
+        }
+      }
+      {
+        std::string valueStr;
+        if (getOptionalValue<std::string>(vars, "resetKey", valueStr) > 0) {
+          frontend->d_quicheParams.d_resetKey = PacketBuffer(valueStr.begin(), valueStr.end());
         }
       }
       parseTLSConfig(frontend->d_quicheParams.d_tlsConfig, "addDOQLocal", vars);

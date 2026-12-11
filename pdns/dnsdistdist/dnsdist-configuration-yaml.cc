@@ -331,6 +331,9 @@ static void handleQUICConfiguration(dnsdist::doq::QuicheParams& quicheParams, co
   quicheParams.d_keyLogFile = std::string(bind.tls.key_log_file);
   quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);
   quicheParams.d_ccAlgo = std::string(bind.quic.congestion_control_algorithm);
+  if (!bind.quic.reset_key.empty()) {
+    quicheParams.d_resetKey = PacketBuffer(bind.quic.reset_key.begin(), bind.quic.reset_key.end());
+  }
 }
 
 static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::settings::BindConfiguration& bind, ClientState& state, const std::shared_ptr<const TLSFrontend>& parent)

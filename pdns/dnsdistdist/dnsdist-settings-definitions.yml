@@ -1184,6 +1184,11 @@ incoming_quic:
       changes:
         - version: "2.2.0"
           content: "This setting used to be called ``bind.doq.max_concurrent_queries_per_connection``. Additionally the default value used to be ``65535`` and is now ``100``. This reduces the risk of abuse and unintended high memory consumption on small installations."
+    - name: "reset_key"
+      type: "String"
+      default: ""
+      description: "The key used to derive stateless reset tokens. This key should be same on all anycast instances of DNSdist to prevent issues where a client routed to a different instance cannot understand a stateless reset message"
+      version_added: "2.2.0"
 
 incoming_dnscrypt_certificate_key_pair:
   description: "Certificate and associated key for DNSCrypt frontends"
