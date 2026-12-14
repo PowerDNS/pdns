@@ -2,6 +2,50 @@ Changelogs for 5.0.x
 ====================
 
 .. changelog::
+  :version: 5.0.11
+  :released: 14th of December 2026
+
+  This is release 5.0.11 of the Authoritative Server.
+  It contains bug fixes only.
+
+  Please review the :doc:`Upgrade Notes <../upgrading>` before upgrading from versions < 5.0.x.
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18487
+    :tickets: 18482
+
+    Correctly handle repeated backslashes in bindUnescapeContent
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18418
+    :tickets: 18396
+
+    undo record content escaping when reading them back
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18417
+    :tickets: 18395
+
+    fix yahttp regression
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18416
+    :tickets: 18275, 18226
+
+    minor exception handling fixes
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18415
+    :tickets: 18186
+
+    fix unreachable error branch in UDPNameserver::send
+
+.. changelog::
   :version: 5.0.10
   :released: 26th of November 2026
 
