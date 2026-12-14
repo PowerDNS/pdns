@@ -1306,10 +1306,7 @@ def ci_dnsdist_install(c):
 @task
 def add_auth_repo(c, dist_name, dist_release_name, pdns_repo_version):
     c.sudo("apt-get install -y curl gnupg2")
-    if pdns_repo_version == "master":
-        c.sudo("curl -s -o /etc/apt/trusted.gpg.d/pdns-repo.asc https://repo.powerdns.com/CBC8B383-pub.asc")
-    else:
-        c.sudo("curl -s -o /etc/apt/trusted.gpg.d/pdns-repo.asc https://repo.powerdns.com/FD380FBB-pub.asc")
+    c.sudo("curl -s -o /etc/apt/trusted.gpg.d/pdns-repo.asc https://repo.powerdns.com/FD380FBB-pub.asc")
     c.run(
         f"echo 'deb [arch=amd64] http://repo.powerdns.com/{dist_name} {dist_release_name}-auth-{pdns_repo_version} main' | sudo tee /etc/apt/sources.list.d/pdns.list"
     )
