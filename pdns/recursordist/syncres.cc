@@ -4127,6 +4127,10 @@ vState SyncRes::getDNSKeys(const DNSName& signer, skeyset_t& keys, bool& servFai
         }
       }
     }
+    if (!vStateIsBogus(context.state) && keys.empty()) {
+      context.state = vState::BogusNoValidDNSKEY;
+    }
+
     LOG(prefix << signer << ": Retrieved " << keys.size() << " DNSKeys, state is " << context.state << endl);
     return context.state;
   }
