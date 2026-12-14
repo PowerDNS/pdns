@@ -4068,21 +4068,27 @@ vState SyncRes::validateDNSKeys(const DNSName& zone, const std::vector<DNSRecord
     }
   }
 
-  LOG(prefix << zone << ": Trying to validate " << std::to_string(tentativeKeys.size()) << " DNSKEYs with " << std::to_string(dsSet.size()) << " DS" << endl);
   skeyset_t validatedKeys;
-  auto state = validateDNSKeysAgainstDS(d_now.tv_sec, zone, dsSet, tentativeKeys, toSign, signatures, validatedKeys, LogObject(prefix), d_validationContext);
-
-  if (s_maxvalidationsperq != 0 && d_validationContext.d_validationsCounter > s_maxvalidationsperq) {
-    throw ImmediateServFailException("Server Failure while validating DNSKEYs, too many signature validations for this query");
+  vState state{vState::Indeterminate};
+  if (tentativeKeys.empty()) {
+    state = vState::BogusNoValidDNSKEY;
   }
+  else {
+    LOG(prefix << zone << ": Trying to validate " << std::to_string(tentativeKeys.size()) << " DNSKEYs with " << std::to_string(dsSet.size()) << " DS" << endl);
 
+    state = validateDNSKeysAgainstDS(d_now.tv_sec, zone, dsSet, tentativeKeys, toSign, signatures, validatedKeys, LogObject(prefix), d_validationContext);
+
+    if (s_maxvalidationsperq != 0 && d_validationContext.d_validationsCounter > s_maxvalidationsperq) {
+      throw ImmediateServFailException("Server Failure while validating DNSKEYs, too many signature validations for this query");
+    }
+  }
   LOG(prefix << zone << ": We now have " << std::to_string(validatedKeys.size()) << " DNSKEYs" << endl);
 
   /* if we found at least one valid RRSIG covering the set,
      all tentative keys are validated keys. Otherwise it means
      we haven't found at least one DNSKEY and a matching RRSIG
      covering this set, this looks Bogus. */
-  if (validatedKeys.size() != tentativeKeys.size()) {
+  if (tentativeKeys.empty() || validatedKeys.size() != tentativeKeys.size()) {
     LOG(prefix << zone << ": Let's check whether we missed a zone cut before returning a Bogus state from " << static_cast<const char*>(__func__) << "(" << zone << ")" << endl);
     /* try again to get the missed cuts, harder this time */
     auto zState = getValidationStatus(zone, false, false, depth, prefix);
@@ -4207,7 +4213,7 @@ vState SyncRes::validateRecordsWithSigs(unsigned int depth, const string& prefix
              fact that we are looking at a signature done with the key we are trying to
              obtain */
           LOG(prefix << qname << ": We are looking at a signature done with the key we are trying to obtain " << signer << endl);
-          return vState::Indeterminate;
+          return validateDNSKeys(signer, records, signatures, depth, prefix);
         }
       }
     }
