@@ -1014,6 +1014,7 @@ components:
       description: The id of the server to retrieve
       schema:
         type: string
+        default: localhost
     zone_id:
       name: zone_id
       schema:
