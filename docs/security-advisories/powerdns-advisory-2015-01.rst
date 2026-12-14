@@ -16,7 +16,7 @@ PowerDNS Security Advisory 2015-01: Label decompression bug can cause crashes or
 -  Solution: Upgrade to any of the non-affected versions
 -  Workaround: Run your Recursor under a supervisor. Exposure can be
    limited by configuring the
-   :ref:`setting-allow-from` setting so
+   ``allow-from`` setting so
    only trusted users can query your nameserver. There is no workaround
    for the Authoritative server.
 

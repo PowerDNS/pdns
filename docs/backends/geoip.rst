@@ -91,7 +91,7 @@ Drivers and options
 
   If you want to use `IPinfo Lite <https://ipinfo.io/lite>`__ instead of MaxMind, the queries need to be configured as::
 
-  query-city=city,query-continent=continent_code,query-country=country_code,query-latitude=latitude,query-longitude=longitude,query-precision=radius,query-region=region_code
+    query-city=city,query-continent=continent_code,query-country=country_code,query-latitude=latitude,query-longitude=longitude,query-precision=radius,query-region=region_code
 
 .. _setting-geoip-zones-file:
 

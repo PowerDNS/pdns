@@ -161,7 +161,7 @@ Average number of microseconds needed for a backend lookup
 (exponentially weighted moving average)
 
 .. versionchanged:: 5.2.0
-This was called backend-latency before 5.2.0.
+  This was called backend-latency before 5.2.0.
 
 .. _stat-cache-latency-ewma:
 
@@ -171,7 +171,7 @@ Average number of microseconds needed for a packet cache lookup
 (exponentially weighted moving average)
 
 .. versionchanged:: 5.2.0
-This was called cache-latency before 5.2.0.
+  This was called cache-latency before 5.2.0.
 
 .. _stat-corrupt-packets:
 
@@ -247,7 +247,7 @@ Average number of microseconds needed to answer a question
 (exponentially weighted moving average)
 
 .. versionchanged:: 5.2.0
-This was called latency before 5.2.0.
+  This was called latency before 5.2.0.
 
 .. _stat-meta-cache-size:
 
@@ -323,7 +323,7 @@ Average number of microseconds needed to receive a query
 (exponentially weighted moving average)
 
 .. versionchanged:: 5.2.0
-This was called receive-latency before 5.2.0.
+  This was called receive-latency before 5.2.0.
 
 .. _stat-recursing-answers:
 
@@ -357,7 +357,7 @@ Average number of microseconds needed to send the answer
 (exponentially weighted moving average)
 
 .. versionchanged:: 5.2.0
-This was called send-latency before 5.2.0.
+  This was called send-latency before 5.2.0.
 
 .. _stat-servfail-packets:
 
