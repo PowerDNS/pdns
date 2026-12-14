@@ -11,4 +11,4 @@ sphinxcontrib-fulltoc
 pbr # setup-requires for sphinxcontrib-fulltoc
 sphinxcontrib-redoc==1.6.0
 setuptools-scm>=10 # setup-requires for sphinxcontrib-redoc
-setuptools>84
+setuptools<82 # spinxcontrib-redoc install fails with setuptool >=82 (https://github.com/sphinx-contrib/redoc/issues/53)
