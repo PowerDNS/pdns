@@ -9,6 +9,5 @@ sphinxcontrib-openapi==0.10.0
 changelog>=0.6,<0.7
 sphinxcontrib-fulltoc
 pbr # setup-requires for sphinxcontrib-fulltoc
-sphinxcontrib-redoc==1.6.0
-setuptools-scm>=10 # setup-requires for sphinxcontrib-redoc
-setuptools<82 # spinxcontrib-redoc install fails with setuptool >=82 (https://github.com/sphinx-contrib/redoc/issues/53)
+swagger-plugin-for-sphinx<9
+setuptools>84
