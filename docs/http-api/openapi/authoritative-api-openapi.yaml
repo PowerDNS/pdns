@@ -6,7 +6,17 @@ info:
     name: MIT
 
 servers:
-  - url: /api/v1
+  - url: "{scheme}://{host}{path}/api/v1"
+    variables:
+      host:
+        default: localhost:8081
+        description: The hostname and port where the PowerDNS webserver listens.
+      scheme:
+        default: http
+        description: URL scheme where the API is available, either http or https.
+      path:
+        default: ""
+        description: A sub-path on the host where the API is available.
 
 security:
   - APIKeyHeader: []
