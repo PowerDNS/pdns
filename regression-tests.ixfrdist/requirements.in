@@ -6,4 +6,4 @@ dnspython==2.9.2
 pytest
 https://github.com/PowerDNS/xfrserver/archive/refs/tags/0.1.zip
 requests
-setuptools<82
+setuptools>84

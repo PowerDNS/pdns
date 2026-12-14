@@ -12,4 +12,4 @@ Twisted>0.15.0
 pyyaml==6.0.3
 cython>=3.0.0
 siphash
-setuptools<82
+setuptools>84
