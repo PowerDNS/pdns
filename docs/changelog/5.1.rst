@@ -2,6 +2,75 @@ Changelogs for 5.1.x
 ====================
 
 .. changelog::
+  :version: 5.1.8
+  :released: 14th of December 2026
+
+  This is release 5.1.8 of the Authoritative Server.
+  It contains bug fixes only.
+
+  Please review the :doc:`Upgrade Notes <../upgrading>` before upgrading from versions < 5.1.x.
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18404
+
+    API: fix handling of \ and " in record contents
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18405
+
+    Fix unreachable error branch in UDPNameserver::send
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18406
+
+    fix invalid regexp
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18407
+
+    dnsparser: Yet another hardening PR
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18408,18410,18411
+
+    minor structured logging fixes
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18409
+
+    minor exception handling fixes
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18412
+
+    meson build machinery for bind backend as shared object
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18413
+
+    fix yahttp regression
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18414
+
+    undo record content escaping when reading them back
+
+  .. change::
+    :tags: Bug Fixes
+    :pullreq: 18486
+
+    correctly handle repeated backslashes in bindUnescapeContent
+
+.. changelog::
   :version: 5.1.7
   :released: 26th of November 2026
 
