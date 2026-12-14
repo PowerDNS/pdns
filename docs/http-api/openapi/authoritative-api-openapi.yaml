@@ -1062,7 +1062,7 @@ components:
 
     ZoneWithoutRRSets:
       title: Zone
-      description: This represents an authoritative DNS Zone.
+      description: This represents an authoritative DNS Zone but does not contain any RRSets.
       type: object
       additionalProperties: false
       properties:
@@ -1172,7 +1172,7 @@ components:
 
     Zone2:
       title: Zone
-      description: This represents an authoritative DNS Zone.
+      description: This represents an authoritative DNS Zone for some PATCH operations.
       allOf:
         - $ref: "#/components/schemas/Zone"
         - type: object

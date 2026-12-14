@@ -17,6 +17,14 @@ A Zone object represents an authoritative DNS Zone.
 
 .. json:schema:: Zone
 
+A ZoneWithoutRRSet object is the same as an authoritative DNS Zone, but without RRSets.
+
+.. json:schema:: ZoneWithoutRRSets
+
+A Zone2 object is the same as an authoritative DNS Zone, but only used for some PATCH operations as it contains a field to relax parsing requirements.
+
+.. json:schema:: Zone2
+
 A Resource Record Set (below as "RRset") are all records for a given name and type.
 
 .. json:schema:: RRSet

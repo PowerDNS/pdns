@@ -503,7 +503,7 @@ available. The exact definitions:
 
   Returns the exact value of a parameter.
 
-.. cpp:function:: T DNSBackend::getArgAsNum<T>(const string &key)
+.. cpp:function:: template <typename T> T DNSBackend::getArgAsNum<T>(const string &key)
 
   Returns the numerical value of a parameter. Uses the appropriate variant
   of ``strtol()`` internally, depending on the type of the return value.

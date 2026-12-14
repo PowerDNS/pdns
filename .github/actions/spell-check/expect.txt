@@ -1164,8 +1164,8 @@ querycache
 querycount
 querytime
 qytpe
-Raghav
 ragel
+Raghav
 raii
 Rajat
 Rak
@@ -1378,6 +1378,7 @@ SPHINXPROJ
 sphinxsidebar
 sphinxsidebarwrapper
 Spinlocks
+spinxcontrib
 Spruyt
 SQLs
 srandom
