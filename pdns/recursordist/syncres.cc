@@ -4209,9 +4209,9 @@ vState SyncRes::validateRecordsWithSigs(unsigned int depth, const string& prefix
           }
         }
         else {
-          /* return immediately since looking at the cuts is not going to change the
-             fact that we are looking at a signature done with the key we are trying to
-             obtain */
+          /* we sent a query for DNSKEY(s) for a zone, got records signed by the DNSKEY(s) for that zone.
+             There is no way to validate these signatures, let's see if we can validate the DNSKEY(s)
+             against the corresponding DS records instead. */
           LOG(prefix << qname << ": We are looking at a signature done with the key we are trying to obtain " << signer << endl);
           return validateDNSKeys(signer, records, signatures, depth, prefix);
         }
