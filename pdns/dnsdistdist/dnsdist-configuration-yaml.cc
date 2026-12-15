@@ -323,6 +323,7 @@ static bool validateTLSConfiguration(const Context& context, const dnsdist::rust
   return true;
 }
 
+#if defined(HAVE_DNS_OVER_QUIC) || defined(HAVE_DNS_OVER_HTTP3)
 static void handleQUICConfiguration(dnsdist::doq::QuicheParams& quicheParams, const dnsdist::rust::settings::BindConfiguration& bind, TLSConfig&& tlsConfig)
 {
   quicheParams.d_tlsConfig = std::move(tlsConfig);
@@ -332,6 +333,7 @@ static void handleQUICConfiguration(dnsdist::doq::QuicheParams& quicheParams, co
   quicheParams.d_qLogDir = std::string(bind.quic.qlog_dir);
   quicheParams.d_ccAlgo = std::string(bind.quic.congestion_control_algorithm);
 }
+#endif
 
 static bool handleTLSConfiguration(const Context& context, const dnsdist::rust::settings::BindConfiguration& bind, ClientState& state, const std::shared_ptr<const TLSFrontend>& parent)
 {
