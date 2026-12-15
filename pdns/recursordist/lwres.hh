@@ -65,6 +65,23 @@ public:
     BindError = 8,
   };
 
+  static std::string to_string(Result result)
+  {
+    const std::array<std::string, 9> table = {
+      "Timeout",
+      "Success",
+      "PermanentError",
+      "OSLimitError",
+      "Spoofed",
+      "ChainLimitError",
+      "ECSMissing",
+      "BadCookie",
+      "BindError",
+    };
+    auto value = static_cast<size_t>(result);
+    return value < table.size() ? table.at(value) : "?";
+  }
+
   enum class AnswerType : uint8_t
   {
     Unknown = 0,

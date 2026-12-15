@@ -5712,6 +5712,14 @@ void SyncRes::checkTotalTime(const DNSName& qname, QType qtype, std::optional<ED
   }
 }
 
+static std::string authRequestStatusToString(LWResult::Result resolveret, const LWResult& result)
+{
+  if (resolveret != LWResult::Result::Success) {
+    return LWResult::to_string(resolveret);
+  }
+  return RCode::to_s(result.d_rcode);
+}
+
 bool SyncRes::doResolveAtThisIP(const std::string& prefix, const DNSName& qname, const QType qtype, LWResult& lwr, std::optional<Netmask>& ednsmask, const DNSName& auth, bool const sendRDQuery, const bool wasForwarded, const DNSName& nsName, const ComboAddress& remoteIP, bool doTCP, bool doDoT, bool& truncated, bool& spoofed, std::optional<EDNSExtendedError>& extendedError, bool dontThrottle)
 {
   checkTotalTime(qname, qtype, extendedError);
@@ -5735,7 +5743,7 @@ bool SyncRes::doResolveAtThisIP(const std::string& prefix, const DNSName& qname,
     updateQueryCounts(prefix, qname, remoteIP, doTCP, doDoT);
     resolveret = asyncresolveWrapper(LogObject(prefix), remoteIP, d_doDNSSEC, qname, auth, qtype.getCode(),
                                      doTCP, sendRDQuery, &d_now, ednsmask, &lwr, &chained, nsName); // <- we go out on the wire!
-    d_eventTrace.add(RecEventTrace::AuthRequest, static_cast<int64_t>(lwr.d_rcode), false, match);
+    d_eventTrace.add(RecEventTrace::AuthRequest, authRequestStatusToString(resolveret, lwr), false, match);
     ednsStats(ednsmask, qname, prefix);
     if (resolveret == LWResult::Result::ECSMissing) {
       ednsmask = std::nullopt;
@@ -5744,7 +5752,7 @@ bool SyncRes::doResolveAtThisIP(const std::string& prefix, const DNSName& qname,
       match = d_eventTrace.add(RecEventTrace::AuthRequest, qname.toLogString() + '/' + qtype.toString(), true, 0);
       resolveret = asyncresolveWrapper(LogObject(prefix), remoteIP, d_doDNSSEC, qname, auth, qtype.getCode(),
                                        doTCP, sendRDQuery, &d_now, ednsmask, &lwr, &chained, nsName); // <- we go out on the wire!
-      d_eventTrace.add(RecEventTrace::AuthRequest, static_cast<int64_t>(lwr.d_rcode), false, match);
+      d_eventTrace.add(RecEventTrace::AuthRequest, authRequestStatusToString(resolveret, lwr), false, match);
     }
   }
 
