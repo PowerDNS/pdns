@@ -56,6 +56,7 @@ BOOST_AUTO_TEST_CASE(test_getCID)
 {
   auto result = dnsdist::doq::getCID();
   BOOST_REQUIRE(result.has_value());
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
   BOOST_CHECK_EQUAL(result.value().size(), dnsdist::doq::LOCAL_CONN_ID_LEN);
 }
 
@@ -75,7 +76,9 @@ BOOST_AUTO_TEST_CASE(test_retryTokens)
 
   {
     /* check that we DO NOT get the same token for the same parameters */
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     const auto token1 = dnsdist::doq::mintToken(retryTokenKey1, *dcid1, addr1, now);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     const auto token2 = dnsdist::doq::mintToken(retryTokenKey1, *dcid1, addr1, now);
     checkPBNotEqual(token1, token2);
 
@@ -83,9 +86,11 @@ BOOST_AUTO_TEST_CASE(test_retryTokens)
       /* check normal validation */
       auto validated = dnsdist::doq::validateToken(retryTokenKey1, token1, addr1, now);
       BOOST_REQUIRE(validated.has_value());
+      // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
       checkPBEqual(validated.value(), dcid1.value());
       validated = dnsdist::doq::validateToken(retryTokenKey1, token2, addr1, now);
       BOOST_REQUIRE(validated.has_value());
+      // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
       checkPBEqual(validated.value(), dcid1.value());
     }
     {
@@ -93,6 +98,7 @@ BOOST_AUTO_TEST_CASE(test_retryTokens)
       PacketBuffer smallToken;
       dnsdist::doq::fillRandom(smallToken, token1.size() - 1U);
       auto validated = dnsdist::doq::validateToken(retryTokenKey2, smallToken, addr1, now);
+      // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
       BOOST_REQUIRE(!validated.has_value());
     }
     {
@@ -131,33 +137,41 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
   const auto dcid2 = dnsdist::doq::getCID();
   BOOST_REQUIRE(dcid2.has_value());
 
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
   auto resetToken1 = dnsdist::doq::computeResetToken(resetKey1, *dcid1);
   BOOST_REQUIRE(resetToken1.has_value());
 
   {
     /* exact same values */
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto resetToken2 = dnsdist::doq::computeResetToken(resetKey1, *dcid1);
     BOOST_REQUIRE(resetToken1.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkPBEqual(resetToken1.value(), resetToken2.value());
   }
 
   {
     /* different connection ID */
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto resetToken2 = dnsdist::doq::computeResetToken(resetKey1, *dcid2);
     BOOST_REQUIRE(resetToken1.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkPBNotEqual(resetToken1.value(), resetToken2.value());
   }
 
   {
     /* different key */
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto resetToken2 = dnsdist::doq::computeResetToken(resetKey2, *dcid1);
     BOOST_REQUIRE(resetToken1.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkPBNotEqual(resetToken1.value(), resetToken2.value());
   }
 
   {
     /* too small incoming packet */
     PacketBuffer packet;
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto result = dnsdist::doq::getStatelessResetPacket(resetKey1, *dcid1, packet);
     BOOST_CHECK(!result);
   }
@@ -174,11 +188,14 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
     PacketBuffer packet;
     const size_t initialSize = 42U;
     dnsdist::doq::fillRandom(packet, initialSize);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto result = dnsdist::doq::getStatelessResetPacket(resetKey1, *dcid1, packet);
     BOOST_CHECK(result);
     BOOST_CHECK_EQUAL(packet.size(), initialSize - 1U);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     const auto token = dnsdist::doq::computeResetToken(resetKey1, *dcid1);
     BOOST_REQUIRE(token.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkValidResetPacket(packet, token.value());
   }
 
@@ -187,11 +204,14 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
     PacketBuffer packet;
     const size_t initialSize = 43U;
     dnsdist::doq::fillRandom(packet, initialSize);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto result = dnsdist::doq::getStatelessResetPacket(resetKey1, *dcid1, packet);
     BOOST_CHECK(result);
     BOOST_CHECK_EQUAL(packet.size(), initialSize - 1U);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     const auto token = dnsdist::doq::computeResetToken(resetKey1, *dcid1);
     BOOST_REQUIRE(token.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkValidResetPacket(packet, token.value());
   }
 
@@ -200,11 +220,14 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
     PacketBuffer packet;
     const size_t initialSize = 44U;
     dnsdist::doq::fillRandom(packet, initialSize);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto result = dnsdist::doq::getStatelessResetPacket(resetKey1, *dcid1, packet);
     BOOST_CHECK(result);
     BOOST_CHECK_LT(packet.size(), initialSize);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     const auto token = dnsdist::doq::computeResetToken(resetKey1, *dcid1);
     BOOST_REQUIRE(token.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkValidResetPacket(packet, token.value());
   }
 }
