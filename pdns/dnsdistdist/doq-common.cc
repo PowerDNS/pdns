@@ -25,6 +25,7 @@
 #include "libssl.hh"
 
 #ifdef HAVE_DNS_OVER_QUIC
+#include <openssl/hmac.h>
 
 #include "dnsdist.hh"
 #include "dnsdist-concurrent-connections.hh"
