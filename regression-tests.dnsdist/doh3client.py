@@ -236,7 +236,9 @@ def doh3_query(
     raw_response=False,
     raw_query=False,
 ):
-    configuration = QuicConfiguration(alpn_protocols=H3_ALPN, is_client=True, server_name=server_hostname)
+    configuration = QuicConfiguration(
+        alpn_protocols=H3_ALPN, is_client=True, server_name=server_hostname, idle_timeout=timeout
+    )
     if verify:
         configuration.load_verify_locations(verify)
 
