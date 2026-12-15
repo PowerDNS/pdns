@@ -104,7 +104,9 @@ class StreamResetError(Exception):
 def quic_query(
     query, host="127.0.0.1", timeout=2, port=853, verify=None, server_hostname=None, rawQuery=False, delayedFin=False
 ):
-    configuration = QuicConfiguration(alpn_protocols=["doq"], is_client=True, server_name=server_hostname)
+    configuration = QuicConfiguration(
+        alpn_protocols=["doq"], is_client=True, server_name=server_hostname, idle_timeout=timeout
+    )
     if verify:
         configuration.load_verify_locations(verify)
     data = DnsClientProtocol.pack(query.to_wire()) if not rawQuery else query
@@ -124,8 +126,11 @@ def quic_query(
         raise TimeoutError()
     return (result, serial)
 
-def quic_bogus_query(query, host='127.0.0.1', timeout=2, port=853, verify=None, server_hostname=None, rawQuery=False):
-    configuration = QuicConfiguration(alpn_protocols=["doq"], is_client=True, server_name=server_hostname)
+
+def quic_bogus_query(query, host="127.0.0.1", timeout=2, port=853, verify=None, server_hostname=None, rawQuery=False):
+    configuration = QuicConfiguration(
+        alpn_protocols=["doq"], is_client=True, server_name=server_hostname, idle_timeout=timeout
+    )
     if verify:
         configuration.load_verify_locations(verify)
     data = BogusDnsClientProtocol.pack(query.to_wire()) if not rawQuery else query

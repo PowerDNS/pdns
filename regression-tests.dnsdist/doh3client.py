@@ -233,8 +233,22 @@ async def async_h3_query(
             return (e,{})
 
 
-def doh3_query(query, host, baseurl, timeout=2, port=853, verify=None, server_hostname=None, post=False, additional_headers=None, raw_response=False, raw_query=False):
-    configuration = QuicConfiguration(alpn_protocols=H3_ALPN, is_client=True, server_name=server_hostname)
+def doh3_query(
+    query,
+    host,
+    baseurl,
+    timeout=2,
+    port=853,
+    verify=None,
+    server_hostname=None,
+    post=False,
+    additional_headers=None,
+    raw_response=False,
+    raw_query=False,
+):
+    configuration = QuicConfiguration(
+        alpn_protocols=H3_ALPN, is_client=True, server_name=server_hostname, idle_timeout=timeout
+    )
     if verify:
         configuration.load_verify_locations(verify)
 
