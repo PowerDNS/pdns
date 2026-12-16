@@ -60,6 +60,7 @@ class HttpClient(QuicConnectionProtocol):
         self._http: Optional[HttpConnection] = None
         self._request_events: Dict[int, Deque[H3Event]] = {}
         self._request_waiter: Dict[int, asyncio.Future[Deque[H3Event]]] = {}
+        self._delayed_fin = False
 
         if self._quic.configuration.alpn_protocols[0].startswith("hq-"):
             self._http = H0Connection(self._quic)
@@ -129,12 +130,17 @@ class HttpClient(QuicConnectionProtocol):
                 (b":path", request.url.full_path.encode()),
             ]
             + [(k.lower().encode(), v.encode()) for (k, v) in request.headers.items()],
-            end_stream=not request.content,
+            end_stream=not request.content and not self._delayed_fin,
         )
         if request.content:
-            self._http.send_data(
-                stream_id=stream_id, data=request.content, end_stream=True
-            )
+            if self._delayed_fin:
+                self._http.send_data(stream_id=stream_id, data=request.content, end_stream=False)
+            else:
+                self._http.send_data(stream_id=stream_id, data=request.content, end_stream=True)
+
+        if self._delayed_fin:
+            self.transmit()
+            self._quic.send_stream_data(stream_id, [], end_stream=True)
 
         waiter = self._loop.create_future()
         self._request_events[stream_id] = deque()
@@ -142,6 +148,13 @@ class HttpClient(QuicConnectionProtocol):
         self.transmit()
 
         return await asyncio.shield(waiter)
+
+
+class DelayedFinHttpClient(HttpClient):
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+        self._delayed_fin = True
 
 
 async def perform_http_request(
@@ -235,6 +248,7 @@ def doh3_query(
     additional_headers=None,
     raw_response=False,
     raw_query=False,
+    delayed_fin=False,
 ):
     configuration = QuicConfiguration(
         alpn_protocols=H3_ALPN, is_client=True, server_name=server_hostname, idle_timeout=timeout
@@ -250,7 +264,7 @@ def doh3_query(
             port=port,
             query=query,
             timeout=timeout,
-            create_protocol=HttpClient,
+            create_protocol=HttpClient if not delayed_fin else DelayedFinHttpClient,
             post=post,
             additional_headers=additional_headers,
             raw_query=raw_query,
