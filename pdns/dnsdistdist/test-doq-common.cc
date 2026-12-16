@@ -178,7 +178,7 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
 
   auto checkValidResetPacket = [](const PacketBuffer& packet, const PacketBuffer& resetToken) {
     BOOST_CHECK_EQUAL((packet.at(0) & (1U << 6U)) >> 6U, 1U);
-    BOOST_CHECK_EQUAL((packet.at(0) & (1U << 7U)) >> 7U, 1U);
+    BOOST_CHECK_EQUAL((packet.at(0) & (1U << 7U)) >> 7U, 0U);
     BOOST_REQUIRE_GT(packet.size(), dnsdist::doq::s_resetTokenBytes + 5U + dnsdist::doq::LOCAL_CONN_ID_LEN);
     BOOST_CHECK_EQUAL(memcmp(resetToken.data(), &packet.at(packet.size() - dnsdist::doq::s_resetTokenBytes), dnsdist::doq::s_resetTokenBytes), 0U);
   };

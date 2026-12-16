@@ -242,9 +242,9 @@ bool getStatelessResetPacket(const PacketBuffer& resetKey, const PacketBuffer& s
   packet.clear();
   // RFC9000 section 10.3: "The remainder of the first byte and an arbitrary number of bytes following it are set to values that SHOULD be indistinguishable from random."
   fillRandom(packet, newPacketSize - dnsdist::doq::s_resetTokenBytes);
-  // the first two bits at set to 1
+  // short header: "The most significant bit (0x80) of byte 0 is set to 0 for the short header" and "The next bit (0x40) of byte 0 is set to 1".
+  packet.at(0) &= ~(1U << 7U);
   packet.at(0) |= (1U << 6U);
-  packet.at(0) |= (1U << 7U);
   packet.insert(packet.end(), resetToken.value().begin(), resetToken.value().end());
   return true;
 }
