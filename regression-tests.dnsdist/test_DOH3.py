@@ -837,3 +837,62 @@ class TestDOH3TooManyHeadersLarge(DOH3Common, DNSDistTest):
             rawResponse=True,
         )
         self.assertEqual(receivedResponse, {b":status": b"400", b"content-length": b"31"})
+
+
+class TestDOH3DelayedFin(DNSDistTest):
+    _serverKey = "server.key"
+    _serverCert = "server.chain"
+    _serverName = "tls.tests.dnsdist.org"
+    _caCert = "ca.pem"
+    _doh3ServerPort = pickAvailablePort()
+    _dohBaseURL = "https://%s:%d/" % (_serverName, _doh3ServerPort)
+    _config_template = """
+    newServer{address="127.0.0.1:%d"}
+    addDOH3Local("127.0.0.1:%d", "%s", "%s")
+    addAction(AllRule(), SpoofAction("192.0.2.1"))
+    """
+    _config_params = ["_testServerPort", "_doh3ServerPort", "_serverCert", "_serverKey"]
+
+    def testPost(self):
+        name = "post.delayed.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN")
+        query.id = 0
+        query.flags &= ~dns.flags.RD
+        response = dns.message.make_response(query)
+        rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.A, "192.0.2.1")
+        response.answer.append(rrset)
+        (_, receivedResponse) = self.sendDOH3Query(
+            self._doh3ServerPort,
+            self._dohBaseURL,
+            query,
+            response=None,
+            useQueue=False,
+            caFile=self._caCert,
+            serverName=self._serverName,
+            post=True,
+            delayedFin=True,
+        )
+        self.assertTrue(receivedResponse)
+        self.assertEqual(receivedResponse, response)
+
+    def testGet(self):
+        name = "get.delayed.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN")
+        query.id = 0
+        query.flags &= ~dns.flags.RD
+        response = dns.message.make_response(query)
+        rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.A, "192.0.2.1")
+        response.answer.append(rrset)
+        (_, receivedResponse) = self.sendDOH3Query(
+            self._doh3ServerPort,
+            self._dohBaseURL,
+            query,
+            response=None,
+            useQueue=False,
+            caFile=self._caCert,
+            serverName=self._serverName,
+            post=False,
+            delayedFin=True,
+        )
+        self.assertTrue(receivedResponse)
+        self.assertEqual(receivedResponse, response)
