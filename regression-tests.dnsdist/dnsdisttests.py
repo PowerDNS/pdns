@@ -1559,6 +1559,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
         customHeaders=None,
         rawResponse=False,
         passExceptions=False,
+        delayedFin=False,
     ):
 
         if response:
@@ -1583,6 +1584,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
                 additional_headers=customHeaders,
                 raw_response=rawResponse,
                 raw_query=rawQuery,
+                delayed_fin=delayedFin,
             )
 
         try:
@@ -1598,6 +1600,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
                 additional_headers=customHeaders,
                 raw_response=rawResponse,
                 raw_query=rawQuery,
+                delayed_fin=delayedFin,
             )
         except doqclient.StreamResetError as e:
             if passExceptions:

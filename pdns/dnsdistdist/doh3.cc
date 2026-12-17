@@ -745,15 +745,32 @@ static void flushResponses(pdns::channel::Receiver<DOH3Unit>& receiver, const Lo
   }
 }
 
+static void handleError(ClientState& clientState, DOH3Frontend& frontend, H3Connection& conn, uint64_t streamID, const char* msg)
+{
+  DEBUGLOG(msg);
+  ++dnsdist::metrics::g_stats.nonCompliantQueries;
+  ++clientState.nonCompliantQueries;
+  ++frontend.d_errorResponses;
+  h3_send_response(conn, streamID, 400, msg, frontend.d_customResponseHeaders, false);
+  conn.removeTemporaryQueryContent(streamID);
+}
+
+static void dispatchQuery(ClientState& clientState, DOH3Frontend& frontend, H3Connection& conn, const ComboAddress& client, const PacketBuffer& serverConnID, const uint64_t streamID, PacketBuffer&& payload, dnsdist::doh3::h3_headers_t&& headers)
+{
+  if (payload.size() < sizeof(dnsheader)) {
+    handleError(clientState, frontend, conn, streamID, "DoH3 non-compliant query");
+    return;
+  }
+
+  ++conn.d_queriesCount;
+  doh3_dispatch_query(*frontend.d_server_config, std::move(payload), conn.d_localAddr, client, serverConnID, streamID, conn.getSNI(), std::move(headers));
+  conn.removeTemporaryQueryContent(streamID);
+}
+
 static void processH3HeaderEvent(ClientState& clientState, DOH3Frontend& frontend, H3Connection& conn, const ComboAddress& client, const PacketBuffer& serverConnID, const uint64_t streamID, quiche_h3_event* event)
 {
   auto handleImmediateError = [&clientState, &frontend, &conn, streamID](const char* msg) {
-    DEBUGLOG(msg);
-    ++dnsdist::metrics::g_stats.nonCompliantQueries;
-    ++clientState.nonCompliantQueries;
-    ++frontend.d_errorResponses;
-    h3_send_response(conn, streamID, 400, msg, frontend.d_customResponseHeaders, false);
-    conn.removeTemporaryQueryContent(streamID);
+    handleError(clientState, frontend, conn, streamID, msg);
   };
 
   try {
@@ -799,14 +816,9 @@ static void processH3HeaderEvent(ClientState& clientState, DOH3Frontend& fronten
         handleImmediateError("Unable to find the DNS parameter");
         return;
       }
-      if (payload->size() < sizeof(dnsheader)) {
-        handleImmediateError("DoH3 non-compliant query");
-        return;
-      }
+
       DEBUGLOG("Dispatching GET query");
-      ++conn.d_queriesCount;
-      doh3_dispatch_query(*(frontend.d_server_config), std::move(*payload), conn.d_localAddr, client, serverConnID, streamID, conn.getSNI(), std::move(headers));
-      conn.removeTemporaryQueryContent(streamID);
+      dispatchQuery(clientState, frontend, conn, client, serverConnID, streamID, std::move(*payload), std::move(headers));
       return;
     }
 
@@ -832,12 +844,7 @@ static void processH3HeaderEvent(ClientState& clientState, DOH3Frontend& fronten
 static void processH3DataEvent(ClientState& clientState, DOH3Frontend& frontend, H3Connection& conn, const ComboAddress& client, const PacketBuffer& serverConnID, const uint64_t streamID, PacketBuffer& buffer)
 {
   auto handleImmediateError = [&clientState, &frontend, &conn, streamID](const char* msg) {
-    DEBUGLOG(msg);
-    ++dnsdist::metrics::g_stats.nonCompliantQueries;
-    ++clientState.nonCompliantQueries;
-    ++frontend.d_errorResponses;
-    h3_send_response(conn, streamID, 400, msg, frontend.d_customResponseHeaders, false);
-    conn.removeTemporaryQueryContent(streamID);
+    handleError(clientState, frontend, conn, streamID, msg);
   };
 
   try {
@@ -888,21 +895,29 @@ static void processH3DataEvent(ClientState& clientState, DOH3Frontend& frontend,
       return;
     }
 
-    if (streamBuffer.size() < sizeof(dnsheader)) {
-      handleImmediateError("DoH3 non-compliant query");
-      return;
-    }
-
     DEBUGLOG("Dispatching POST query");
-    ++conn.d_queriesCount;
-    doh3_dispatch_query(*(frontend.d_server_config), std::move(streamBuffer), conn.d_localAddr, client, serverConnID, streamID, conn.getSNI(), std::move(headers));
-    conn.removeTemporaryQueryContent(streamID);
-  }
+    dispatchQuery(clientState, frontend, conn, client, serverConnID, streamID, std::move(streamBuffer), std::move(headers));
 
+    ++conn.d_queriesCount;
+  }
   catch (const std::exception& exp) {
     handleImmediateError("Exception while processing query");
     throw;
   }
+}
+
+static void dispatchPendingQueryIfNeeded(ClientState& clientState, DOH3Frontend& frontend, H3Connection& conn, const ComboAddress& client, const PacketBuffer& serverConnID, const uint64_t streamID)
+{
+  auto headersIt = conn.d_headersBuffers.find(streamID);
+  if (headersIt != conn.d_headersBuffers.end()) {
+    auto& streamBuffer = conn.d_streamBuffers[streamID];
+    if (!streamBuffer.empty()) {
+      DEBUGLOG("Dispatching POST query");
+      dispatchQuery(clientState, frontend, conn, client, serverConnID, streamID, std::move(streamBuffer), std::move(headersIt->second));
+      return;
+    }
+  }
+  conn.removeTemporaryQueryContent(streamID);
 }
 
 static void processH3Events(ClientState& clientState, DOH3Frontend& frontend, H3Connection& conn, const ComboAddress& client, const PacketBuffer& serverConnID, PacketBuffer& buffer)
@@ -932,6 +947,8 @@ static void processH3Events(ClientState& clientState, DOH3Frontend& frontend, H3
         break;
       }
       case QUICHE_H3_EVENT_FINISHED:
+        dispatchPendingQueryIfNeeded(clientState, frontend, conn, client, serverConnID, streamID);
+        break;
       case QUICHE_H3_EVENT_RESET:
         conn.removeTemporaryQueryContent(streamID);
         break;
