@@ -118,7 +118,10 @@ std::vector<pdns::trace::Span> RecEventTrace::convertToOT(const InitialSpanInfo&
       work.trace_id = span.trace_id;
       work.name = RecEventTrace::toString(event.d_event);
       work.start_time_unix_nano = static_cast<uint64_t>(event.d_ts + diff);
-      work.end_time_unix_nano = static_cast<uint64_t>(event.d_ts + diff); // will be updated when we process the close event
+      // Normally end time will be updated when we process the close event, but in some cases we do
+      // not have a close event so there is no update. Make sure the end time is larger than the
+      // start time to avoid Jaeger warnings.
+      work.end_time_unix_nano = work.start_time_unix_nano + 1;
       if (event.d_parent == 0 || event.d_parent >= spanIDs.size()) {
         // Use the given parent
         work.parent_span_id = span.span_id;
