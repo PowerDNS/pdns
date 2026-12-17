@@ -53,7 +53,8 @@ enum class H3_Error_Codes : uint16_t
 {
   H3_NO_ERROR = 0x100,
   H3_INTERNAL_ERROR = 0x102,
-  H3_REQUEST_REJECTED = 0x10b,
+  H3_REQUEST_REJECTED = 0x10b, // no processing should have been done, this means the query was never sent to the backend, for example
+  H3_REQUEST_CANCELLED = 0x10c, // partial processing might have been done
 };
 
 class H3Connection : public QUICConnection
@@ -489,7 +490,7 @@ static void handleResponse(DOH3Frontend& frontend, H3Connection& conn, const uin
     ++frontend.d_errorResponses;
   }
   if (response.empty()) {
-    quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(H3_Error_Codes::H3_REQUEST_REJECTED));
+    quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(H3_Error_Codes::H3_REQUEST_CANCELLED));
   }
   else {
     h3_send_response(conn, streamID, statusCode, &response.at(0), response.size(), customHeaders ? *customHeaders : frontend.d_customResponseHeaders, contentType, frontend.d_sendCacheControlHeaders);
