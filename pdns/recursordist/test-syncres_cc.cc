@@ -119,6 +119,11 @@ bool primeHints(time_t now)
     nsset.push_back(nsrr);
   }
   g_recCache->replace(now, g_rootdnsname, QType(QType::NS), nsset, vector<std::shared_ptr<const RRSIGRecordContent>>(), {}, false, g_rootdnsname); // and stuff in the cache
+
+  // Simulate the replacement of the domain map to invalidate potential iterators
+  auto map = SyncRes::getDomainMap();
+  auto newmap = std::make_shared<SyncRes::domainmap_t>(*map);
+  SyncRes::setDomainMap(newmap);
   return true;
 }
 
