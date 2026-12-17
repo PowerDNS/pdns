@@ -7,6 +7,7 @@ import dns
 from dnsdisttests import DNSDistTest
 from dnsdisttests import pickAvailablePort
 from quictests import QUICTests, QUICACLTests, QUICGetLocalAddressOnAnyBindTests, QUICXFRTests, QUICTooLargeTests
+from doh3client import doh3_concurrent_queries
 
 
 class DOH3Common(object):
@@ -26,6 +27,11 @@ class DOH3Common(object):
             passExceptions=passExceptions,
             rawQuery=rawQuery,
         )
+
+    @staticmethod
+    def getExpectedErrorCode():
+        # RFC 9114 section 8.1: H3_REQUEST_REJECTED
+        return 0x10B
 
 
 class TestDOH3(DOH3Common, QUICTests, DNSDistTest):
@@ -896,3 +902,39 @@ class TestDOH3DelayedFin(DNSDistTest):
         )
         self.assertTrue(receivedResponse)
         self.assertEqual(receivedResponse, response)
+
+
+class TestDOH3ConcurrentQueries(DNSDistTest):
+    _serverKey = "server.key"
+    _serverCert = "server.chain"
+    _serverName = "tls.tests.dnsdist.org"
+    _caCert = "ca.pem"
+    _doh3ServerPort = pickAvailablePort()
+    _dohBaseURL = "https://%s:%d/" % (_serverName, _doh3ServerPort)
+    _config_template = """
+    newServer{address="127.0.0.1:%d"}
+    addDOH3Local("127.0.0.1:%d", "%s", "%s")
+    -- an answer of about 1 kB: 4 TXT records of 255 bytes
+    local records = {}
+    for i = 1, 4 do
+      records[i] = "\\255" .. string.format("%%03d", i) .. string.rep("a", 252)
+    end
+    addAction(QNameRule("concurrent-queries.doh3.tests.powerdns.com."), SpoofRawAction(records))
+    """
+    _config_params = ["_testServerPort", "_doh3ServerPort", "_serverCert", "_serverKey"]
+
+    def testConcurrentQueries(self):
+        query = dns.message.make_query("concurrent-queries.doh3.tests.powerdns.com.", "TXT", "IN", use_edns=False)
+        query.id = 0
+        nb_queries = 32
+        (resets, statuses) = doh3_concurrent_queries(
+            query,
+            self._dnsDistListeningAddr,
+            self._dohBaseURL,
+            nb_queries,
+            port=self._doh3ServerPort,
+            verify=self._caCert,
+            server_hostname=self._serverName,
+        )
+        self.assertEqual(resets, [])
+        self.assertEqual(statuses, [b"200"] * nb_queries)

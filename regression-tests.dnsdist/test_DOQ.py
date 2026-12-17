@@ -64,6 +64,11 @@ class DOQCommon(object):
             rawQuery=rawQuery,
         )
 
+    @staticmethod
+    def getExpectedErrorCode():
+        # RFC 9250 section 4.3: DOQ_UNSPECIFIED_ERROR
+        return 0x5
+
 
 class TestDOQ(DOQCommon, QUICTests, DNSDistTest):
     _serverKey = "server.key"
