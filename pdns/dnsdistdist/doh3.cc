@@ -76,12 +76,6 @@ public:
     d_streamBuffers.erase(streamID);
   }
 
-  void removePendingResponseContent(uint64_t streamID)
-  {
-    d_streamOutBuffers.erase(streamID);
-    d_waitingToBeQueuedResponses.erase(streamID);
-  }
-
   QuicheHTTP3Connection d_http3{nullptr, quiche_h3_conn_free};
   // buffer request headers by streamID
   std::unordered_map<uint64_t, dnsdist::doh3::h3_headers_t> d_headersBuffers;
