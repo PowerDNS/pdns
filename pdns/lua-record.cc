@@ -48,8 +48,6 @@
    Pool checks ?
  */
 
-extern int  g_luaRecordExecLimit;
-
 // Slightly different from dnsdist-lua.hh, as we need ordering
 template <class T>
 using LuaAssociativeTable = std::map<std::string, T>;

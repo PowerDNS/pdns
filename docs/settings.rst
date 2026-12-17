@@ -1244,6 +1244,11 @@ guaranteed to be stable, and is in fact likely to change.
 Limit LUA records scripts to ``lua-records-exec-limit`` instructions.
 Setting this to any value less than or equal to 0 will set no limit.
 
+.. note::
+  This features relies on Lua's debug hook, which is ignored in compiled
+  code produced by LuaJIT. Depending on the actual contents of the Lua code
+  being run, it may only apply to a subset of the code, or not at all.
+
 .. _setting-lua-records-insert-whitespace:
 
 ``lua-records-insert-whitespace``

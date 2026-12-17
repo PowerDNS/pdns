@@ -87,6 +87,7 @@
 #include "ws-auth.hh"
 
 #ifdef HAVE_LUA_RECORDS
+#include <lua.hpp> // for LUAJIT_VERSION
 #include "minicurl.hh"
 #endif /* HAVE_LUA_RECORDS */
 
@@ -109,7 +110,7 @@ bool g_8bitDNS;
 bool g_logDNSQueries;
 #ifdef HAVE_LUA_RECORDS
 bool g_doLuaRecord;
-int g_luaRecordExecLimit;
+unsigned int g_luaRecordExecLimit;
 time_t g_luaHealthChecksInterval{5};
 time_t g_luaHealthChecksExpireDelay{3600};
 time_t g_luaConsistentHashesExpireDelay{86400};
@@ -864,6 +865,12 @@ static void mainthread()
     g_doLuaRecord = ::arg().mustDo("enable-lua-records");
     g_LuaRecordSharedState = (::arg()["enable-lua-records"] == "shared");
     ::arg().assignNum(g_luaRecordExecLimit, "lua-records-exec-limit");
+#if defined(LUAJIT_VERSION)
+    if (g_luaRecordExecLimit != 0) {
+      SLOG(g_log << Logger::Warning << "lua-records-exec-limit may have no effect in LuaJIT" << endl,
+           slog->info(Logr::Warning, "lua-records-exec-limit may have no effect in LuaJIT"));
+    }
+#endif
     g_luaRecordInsertWhitespace = ::arg().mustDo("lua-records-insert-whitespace");
     ::arg().assignNum(g_luaHealthChecksInterval, "lua-health-checks-interval");
     ::arg().assignNum(g_luaConsistentHashesExpireDelay, "lua-consistent-hashes-expire-delay");
