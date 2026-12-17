@@ -17,6 +17,7 @@ class DnsClientProtocol(QuicConnectionProtocol):
         super().__init__(*args, **kwargs)
         self._ack_waiter: Any = None
         self._delayed_fin = False
+        self._data_buffer = b""
 
     @staticmethod
     def pack(data):
@@ -41,18 +42,25 @@ class DnsClientProtocol(QuicConnectionProtocol):
         return await asyncio.shield(waiter)
 
     def quic_event_received(self, event: QuicEvent) -> None:
-        if self._ack_waiter is not None:
-            if isinstance(event, StreamDataReceived):
-                length = struct.unpack("!H", bytes(event.data[:2]))[0]
-                answer = dns.message.from_wire(event.data[2 : 2 + length], ignore_trailing=True)
+        if self._ack_waiter is None:
+            return
 
-                waiter = self._ack_waiter
-                self._ack_waiter = None
-                waiter.set_result(answer)
-            if isinstance(event, StreamReset):
-                waiter = self._ack_waiter
-                self._ack_waiter = None
-                waiter.set_result(event)
+        if isinstance(event, StreamDataReceived):
+            self._data_buffer += event.data
+            if not event.end_stream:
+                return
+            length = struct.unpack("!H", bytes(self._data_buffer[:2]))[0]
+            answer = dns.message.from_wire(self._data_buffer[2 : 2 + length], ignore_trailing=True)
+            self._data_buffer = b""
+            waiter = self._ack_waiter
+            self._ack_waiter = None
+            waiter.set_result(answer)
+
+        elif isinstance(event, StreamReset):
+            waiter = self._ack_waiter
+            self._ack_waiter = None
+            waiter.set_result(event)
+            self._data_buffer = b""
 
 
 class BogusDnsClientProtocol(DnsClientProtocol):

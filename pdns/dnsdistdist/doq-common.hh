@@ -130,7 +130,16 @@ bool flushStalledResponses(QUICConnection& conn)
   for (auto streamIt = conn.d_streamOutBuffers.begin(); streamIt != conn.d_streamOutBuffers.end();) {
     const auto& streamID = streamIt->first;
     auto& response = streamIt->second;
-    auto streamWritable = quiche_conn_stream_writable(conn.d_conn.get(), streamID, response.size());
+    /* The Quiche FFI API is lacking a way to check whether a given stream
+       is writable without worrying about the actual number of bytes.
+       Using the iterator-based version will reset the "writable" flag which
+       is annoying, and also might force to scan all writable streams even
+       though we might have stalled responses for only a few of these.
+       So we ask whether there is capacity to write at least one byte,
+       and if so we call tryWriteResponse() which knows how to deal with
+       partial writes anyway.
+    */
+    auto streamWritable = quiche_conn_stream_writable(conn.d_conn.get(), streamID, 1U);
     if (streamWritable == 1) {
       written = true;
       if (tryWriteResponse(conn, streamID, response)) {

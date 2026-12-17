@@ -118,6 +118,27 @@ class QUICTests(object):
         except StreamResetError as e:
             self.assertEqual(e.error, 5)
 
+    def testQUICVeryLargeAnswer(self):
+        """
+        QUIC: Very large answer
+        """
+        name = "very-large-answer.quic.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=False)
+        query.id = 0
+        expectedQuery = dns.message.make_query(name, "A", "IN", use_edns=True, payload=4096)
+        expectedQuery.id = 0
+        response = dns.message.make_response(query)
+        for i in range(226):
+            rrset = dns.rrset.from_text(str(i) + name, 3600, dns.rdataclass.IN, dns.rdatatype.TXT, str(i) + "A" * 252)
+            response.answer.append(rrset)
+
+        (receivedQuery, receivedResponse) = self.sendQUICQuery(query, response=response)
+        self.assertTrue(receivedQuery)
+        self.assertTrue(receivedResponse)
+        receivedQuery.id = expectedQuery.id
+        self.assertEqual(expectedQuery, receivedQuery)
+        self.assertEqual(receivedResponse, response)
+
 
 class QUICACLTests(object):
     def testDropped(self):
