@@ -55,9 +55,11 @@ struct DOQFrontend
     return *d_logger;
   }
 
+  dnsdist::doq::QuicheParams d_quicheParams;
+  PacketBuffer d_resetKey;
+  std::string d_retryTokenKey;
   std::shared_ptr<const Logr::Logger> d_logger{nullptr};
   std::unique_ptr<DOQServerConfig> d_server_config;
-  dnsdist::doq::QuicheParams d_quicheParams;
   ComboAddress d_local;
 
 #ifdef __linux__

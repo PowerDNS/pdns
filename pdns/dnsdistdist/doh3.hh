@@ -67,9 +67,12 @@ struct DOH3Frontend
     return *d_logger;
   }
 
+  dnsdist::doq::QuicheParams d_quicheParams;
+  PacketBuffer d_resetKey;
+  std::string d_retryTokenKey;
+  dnsdist::doh3::h3_headers_t d_customResponseHeaders;
   std::shared_ptr<const Logr::Logger> d_logger{nullptr};
   std::shared_ptr<std::vector<std::shared_ptr<DOHResponseMapEntry>>> d_responsesMap;
-  dnsdist::doh3::h3_headers_t d_customResponseHeaders;
   std::unique_ptr<DOH3ServerConfig> d_server_config;
   ComboAddress d_local;
 
@@ -81,7 +84,6 @@ struct DOH3Frontend
   uint32_t d_internalPipeBufferSize{0};
 #endif
 
-  dnsdist::doq::QuicheParams d_quicheParams;
   pdns::stat_t d_doh3UnsupportedVersionErrors{0}; // Unsupported protocol version errors
   pdns::stat_t d_doh3InvalidTokensReceived{0}; // Discarded received tokens
   pdns::stat_t d_validResponses{0}; // Valid responses sent
