@@ -284,7 +284,6 @@ def doh3_concurrent_queries(
     port=853,
     verify=None,
     server_hostname=None,
-    post=False,
 ):
     configuration = QuicConfiguration(
         alpn_protocols=H3_ALPN, is_client=True, server_name=server_hostname, idle_timeout=timeout
@@ -294,14 +293,20 @@ def doh3_concurrent_queries(
 
     url = baseurl
     query = query.to_wire()
-    if not post:
-        url = "{}?dns={}".format(baseurl, base64.urlsafe_b64encode(query).decode("UTF8").rstrip("="))
+    url = "{}?dns={}".format(baseurl, base64.urlsafe_b64encode(query).decode("UTF8").rstrip("="))
 
     async def sendConcurrentQueries(configuration, url, nb_queries, timeout):
         async with connect(host, port, configuration=configuration, create_protocol=HttpClient) as client:
             return await asyncio.wait_for(asyncio.gather(*[client.get(url) for _ in range(nb_queries)]), timeout)
 
     results = asyncio.run(sendConcurrentQueries(configuration, url, nb_queries, timeout))
+    responses = []
+    for result in results:
+        response = bytes()
+        for event in result:
+            if isinstance(event, DataReceived):
+                response += event.data
+        responses.append(response)
     resets = [e for events in results for e in events if isinstance(e, StreamReset)]
     statuses = [dict(e.headers).get(b":status") for events in results for e in events if isinstance(e, HeadersReceived)]
-    return (resets, statuses)
+    return (statuses, responses, resets)
