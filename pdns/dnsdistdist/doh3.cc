@@ -346,12 +346,14 @@ static bool trySendResponse(H3Connection& conn, uint64_t streamID, const std::ve
                                              streamID, headers.data(),
                                              headers.size(),
                                              len == 0);
-  if (returnValue == QUICHE_H3_ERR_STREAM_BLOCKED && initialAttempt) {
-    PacketBuffer payload;
-    payload.reserve(len);
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-    payload.insert(payload.end(), body, body + len);
-    saveWaitingToBeQueuedResponse(conn, streamID, headers, std::move(payload));
+  if (returnValue == QUICHE_H3_ERR_STREAM_BLOCKED) {
+    if (initialAttempt) {
+      PacketBuffer payload;
+      payload.reserve(len);
+      // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+      payload.insert(payload.end(), body, body + len);
+      saveWaitingToBeQueuedResponse(conn, streamID, headers, std::move(payload));
+    }
     return false;
   }
   if (returnValue != 0) {
