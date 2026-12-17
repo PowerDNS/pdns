@@ -1134,6 +1134,7 @@ void doh3Thread(ClientState* clientState)
         for (auto conn = frontend->d_server_config->d_connections.begin(); conn != frontend->d_server_config->d_connections.end();) {
           quiche_conn_on_timeout(conn->second.d_conn.get());
 
+          /* try sending any pending data on this connection. We do this before looking at stalled responses because it might make room for them */
           flushEgress(sock, conn->second.d_conn, conn->second.d_peer, conn->second.d_localAddr, buffer, clientState->local.isUnspecified());
 
           if (quiche_conn_is_closed(conn->second.d_conn.get())) {
@@ -1149,7 +1150,11 @@ void doh3Thread(ClientState* clientState)
             conn = frontend->d_server_config->d_connections.erase(conn);
           }
           else {
-            flushStalledResponses(conn->second);
+            if (flushStalledResponses(conn->second)) {
+              /* if we have processed stalled responses, we might have pending data on this connection again, let's try to send it right away */
+              flushEgress(sock, conn->second.d_conn, conn->second.d_peer, conn->second.d_localAddr, buffer, clientState->local.isUnspecified());
+            }
+
             ++conn;
           }
         }

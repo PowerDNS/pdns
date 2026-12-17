@@ -123,13 +123,16 @@ void configureQLog(const QuicheConnection& conn, const std::string& qLogDir, con
 };
 
 template <class QUICConnection>
-void flushStalledResponses(QUICConnection& conn)
+bool flushStalledResponses(QUICConnection& conn)
 {
+  /* whether we have potentially added something to the connection output buffer */
+  bool written = false;
   for (auto streamIt = conn.d_streamOutBuffers.begin(); streamIt != conn.d_streamOutBuffers.end();) {
     const auto& streamID = streamIt->first;
     auto& response = streamIt->second;
     auto streamWritable = quiche_conn_stream_writable(conn.d_conn.get(), streamID, response.size());
     if (streamWritable == 1) {
+      written = true;
       if (tryWriteResponse(conn, streamID, response)) {
         streamIt = conn.d_streamOutBuffers.erase(streamIt);
         continue;
@@ -145,6 +148,7 @@ void flushStalledResponses(QUICConnection& conn)
     // the stream is dead, remove it
     streamIt = conn.d_streamOutBuffers.erase(streamIt);
   }
+  return written;
 }
 
 #endif
