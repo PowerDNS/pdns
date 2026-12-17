@@ -50,6 +50,7 @@ extern bool g_logDNSQueries;
 extern NetmaskGroup g_proxyProtocolACL;
 extern size_t g_proxyProtocolMaximumSize;
 #ifdef HAVE_LUA_RECORDS
+extern unsigned int g_luaRecordExecLimit;
 extern bool g_doLuaRecord;
 extern bool g_LuaRecordSharedState;
 extern bool g_luaRecordInsertWhitespace;
