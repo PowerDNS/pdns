@@ -2436,11 +2436,11 @@ SyncRes::domainmap_t::const_iterator SyncRes::getBestAuthZone(DNSName* qname)
 /** doesn't actually do the work, leaves that to getBestNSFromCache */
 DNSName SyncRes::getBestNSNamesFromCache(const DNSName& qname, const QType qtype, NsSet& nsset, bool* flawedNSSet, unsigned int depth, const string& prefix, set<GetBestNSAnswer>& beenthere)
 {
+  std::optional<decltype(domainmap_t::mapped_type::d_servers)> nonRecForwardAddresses;
   DNSName authOrForwDomain(qname);
 
-  auto iter = getBestAuthZone(&authOrForwDomain);
-  // We have an auth, forwarder of forwarder-recurse
-  if (iter != t_sstorage.domainmap->end()) {
+  if (auto iter = getBestAuthZone(&authOrForwDomain); iter != t_sstorage.domainmap->end()) {
+    // We have an auth, forwarder of forwarder-recurse
     if (iter->second.isAuth()) {
       // this gets picked up in doResolveAt, the empty DNSName, combined with the
       // empty vector means 'we are auth for this zone'
@@ -2454,6 +2454,9 @@ DNSName SyncRes::getBestNSNamesFromCache(const DNSName& qname, const QType qtype
       nsset.insert({DNSName(), {iter->second.d_servers, true}});
       return authOrForwDomain;
     }
+    // We cannot use iter below, as getBestNSFromCache() might invalidate it via a catalogzone update or
+    // zone reload as getRootNS waits. So we copy.
+    nonRecForwardAddresses = iter->second.d_servers;
   }
 
   // We might have a (non-recursive) forwarder, but maybe the cache already contains
@@ -2471,7 +2474,7 @@ DNSName SyncRes::getBestNSNamesFromCache(const DNSName& qname, const QType qtype
     }
   }
 
-  if (iter != t_sstorage.domainmap->end()) {
+  if (nonRecForwardAddresses.has_value()) {
     if (doLog()) {
       LOG(prefix << qname << " authOrForwDomain: " << authOrForwDomain << " nsFromCacheDomain: " << nsFromCacheDomain << " isPartof: " << authOrForwDomain.isPartOf(nsFromCacheDomain) << endl);
     }
@@ -2482,7 +2485,7 @@ DNSName SyncRes::getBestNSNamesFromCache(const DNSName& qname, const QType qtype
       if (doLog()) {
         LOG(prefix << qname << ": Using forwarder as NS" << endl);
       }
-      nsset.insert({DNSName(), {iter->second.d_servers, false}});
+      nsset.insert({DNSName(), {nonRecForwardAddresses.value(), false}});
       return authOrForwDomain;
     }
     if (doLog()) {
