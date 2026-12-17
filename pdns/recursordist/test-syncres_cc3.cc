@@ -893,25 +893,25 @@ BOOST_AUTO_TEST_CASE(test_forward_zone_nord)
 
 BOOST_AUTO_TEST_CASE(test_forward_zone_nord_with_domains_reload)
 {
-  std::unique_ptr<SyncRes> sr;
-  initSR(sr);
+  std::unique_ptr<SyncRes> resolver;
+  initSR(resolver);
 
   primeHints();
 
   const DNSName target("powerdns.com.");
-  const ComboAddress ns("192.0.2.1:53");
+  const ComboAddress nameserver("192.0.2.1:53");
   const ComboAddress forwardedNS("192.0.2.42:53");
 
-  SyncRes::AuthDomain ad;
-  ad.d_rdForward = false;
-  ad.d_servers.push_back(forwardedNS);
-  (*SyncRes::t_sstorage.domainmap)[target] = ad;
+  SyncRes::AuthDomain authDomain;
+  authDomain.d_rdForward = false;
+  authDomain.d_servers.push_back(forwardedNS);
+  (*SyncRes::t_sstorage.domainmap)[target] = authDomain;
 
   // provoke primeRoots call, which can (and in the test harness will) invalidate potential domain map iterators
   g_recCache->doWipeCache(g_rootdnsname, false, 0xffff);
   size_t queriesCount = 0;
 
-  sr->setAsyncCallback([&](const ComboAddress& address, const DNSName& domain, int /* type */, bool /* doTCP */, bool sendRDQuery, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
+  resolver->setAsyncCallback([&](const ComboAddress& address, const DNSName& domain, int /* type */, bool /* doTCP */, bool sendRDQuery, int /* EDNS0Level */, struct timeval* /* now */, std::optional<Netmask>& /* srcmask */, const ResolveContext& /* context */, LWResult* res, bool* /* chained */) {
     ++queriesCount;
     if (address == forwardedNS) {
       BOOST_CHECK_EQUAL(sendRDQuery, false);
@@ -926,28 +926,28 @@ BOOST_AUTO_TEST_CASE(test_forward_zone_nord_with_domains_reload)
 
   BOOST_CHECK_EQUAL(queriesCount, 0U);
   /* simulate a no-RD query */
-  sr->setCacheOnly();
+  resolver->setCacheOnly();
 
   vector<DNSRecord> ret;
-  int res = sr->beginResolve(target, QType(QType::A), QClass::IN, ret);
+  int res = resolver->beginResolve(target, QType(QType::A), QClass::IN, ret);
   BOOST_CHECK_EQUAL(res, RCode::NoError);
   BOOST_CHECK_EQUAL(ret.size(), 0U);
   BOOST_CHECK_EQUAL(queriesCount, 0U);
 
   /* simulate a RD query */
-  sr->setCacheOnly(false);
+  resolver->setCacheOnly(false);
 
   ret.clear();
-  res = sr->beginResolve(target, QType(QType::A), QClass::IN, ret);
+  res = resolver->beginResolve(target, QType(QType::A), QClass::IN, ret);
   BOOST_CHECK_EQUAL(res, RCode::NoError);
   BOOST_CHECK_EQUAL(ret.size(), 1U);
   BOOST_CHECK_EQUAL(queriesCount, 27U);
 
   /* simulate a no-RD query */
-  sr->setCacheOnly();
+  resolver->setCacheOnly();
 
   ret.clear();
-  res = sr->beginResolve(target, QType(QType::A), QClass::IN, ret);
+  res = resolver->beginResolve(target, QType(QType::A), QClass::IN, ret);
   BOOST_CHECK_EQUAL(res, RCode::NoError);
   BOOST_CHECK_EQUAL(ret.size(), 1U);
   BOOST_CHECK_EQUAL(queriesCount, 27U);
