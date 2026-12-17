@@ -30,8 +30,8 @@ class DOH3Common(object):
 
     @staticmethod
     def getExpectedErrorCode():
-        # RFC 9114 section 8.1: H3_REQUEST_REJECTED
-        return 0x10B
+        # RFC 9114 section 8.1: H3_REQUEST_CANCELLED
+        return 0x10C
 
 
 class TestDOH3(DOH3Common, QUICTests, DNSDistTest):
