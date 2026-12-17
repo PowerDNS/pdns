@@ -210,10 +210,10 @@ void handleVersionNegotiation(Socket& sock, const PacketBuffer& clientConnID, co
 
 void flushEgress(Socket& sock, QuicheConnection& conn, const ComboAddress& peer, const ComboAddress& localAddr, PacketBuffer& buffer, bool socketBoundToAny)
 {
-  buffer.resize(MAX_DATAGRAM_SIZE);
   quiche_send_info send_info;
 
   while (true) {
+    buffer.resize(MAX_DATAGRAM_SIZE);
     auto written = quiche_conn_send(conn.get(), buffer.data(), buffer.size(), &send_info);
     if (written == QUICHE_ERR_DONE) {
       return;
