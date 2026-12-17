@@ -917,17 +917,27 @@ class TestDOH3ConcurrentQueries(DNSDistTest):
     -- an answer of about 1 kB: 4 TXT records of 255 bytes
     local records = {}
     for i = 1, 4 do
-      records[i] = "\\255" .. string.format("%%03d", i) .. string.rep("a", 252)
+      records[i] = "\\255" .. string.rep("A", 255)
     end
     addAction(QNameRule("concurrent-queries.doh3.tests.powerdns.com."), SpoofRawAction(records))
     """
     _config_params = ["_testServerPort", "_doh3ServerPort", "_serverCert", "_serverKey"]
 
     def testConcurrentQueries(self):
-        query = dns.message.make_query("concurrent-queries.doh3.tests.powerdns.com.", "TXT", "IN", use_edns=False)
+        name = "concurrent-queries.doh3.tests.powerdns.com."
+        query = dns.message.make_query(name, "TXT", "IN", use_edns=False)
         query.id = 0
+        query.flags &= ~dns.flags.RD
+        expectedResponse = dns.message.make_response(query)
+        for _ in range(4):
+            content = ""
+            if len(content) > 0:
+                content = content + " "
+            content = content + "A" * 255
+            rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.TXT, content)
+            expectedResponse.answer.append(rrset)
         nb_queries = 32
-        (resets, statuses) = doh3_concurrent_queries(
+        (statuses, responses, resets) = doh3_concurrent_queries(
             query,
             self._dnsDistListeningAddr,
             self._dohBaseURL,
@@ -938,3 +948,5 @@ class TestDOH3ConcurrentQueries(DNSDistTest):
         )
         self.assertEqual(resets, [])
         self.assertEqual(statuses, [b"200"] * nb_queries)
+        for response in responses:
+            self.assertEqual(dns.message.from_wire(response), expectedResponse)
