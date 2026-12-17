@@ -49,7 +49,7 @@
 using namespace dnsdist::doq;
 
 /* from rfc9114 section 8.1 */
-enum class H3_Error_Codes
+enum class H3_Error_Codes : uint16_t
 {
   H3_NO_ERROR = 0x100,
   H3_INTERNAL_ERROR = 0x102,
