@@ -98,7 +98,7 @@ Number of currently used file descriptors.
 
 frontend-noerror
 ----------------
-Number of NoError answers sent to clients.
+Number of NoError answers sent to clients (this might be off when EDNS extended rcodes are used, as the OPT RR is not parsed).
 
 frontend-nxdomain
 -----------------

@@ -2109,7 +2109,7 @@ StatNode
 
   .. attribute:: noerrors
 
-    The number of No Error answers returned for that node.
+    The number of No Error answers returned for that node (this might be off when EDNS extended rcodes are used, as the OPT RR is not parsed).
 
   .. attribute:: hits
 
