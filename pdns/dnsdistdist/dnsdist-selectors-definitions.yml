@@ -41,12 +41,12 @@
       type: "u8"
       description: "The EDNS version to match on"
 - name: "ERCode"
-  description: "Matches queries or responses with the specified rcode. The full 16bit RCode will be matched. If no EDNS OPT RR is present, the upper 12 bits are treated as 0"
+  description: "Matches queries or responses with the specified rcode. The full 12-bit extended rcode will be matched. If no EDNS OPT RR is present, the upper 8 bits are treated as 0"
   parameters:
     - name: "rcode"
       type: "RCode"
       rust-type: "String"
-      description: "The full 16bit RCode will be matched. If no EDNS OPT RR is present, the upper 12 bits are treated as 0"
+      description: "The full 12-bit extended rcode will be matched. If no EDNS OPT RR is present, the upper 8 bits are treated as 0"
 - name: "HTTPHeader"
   description: "Matches DNS over HTTPS queries with a HTTP header name whose content matches the supplied regular expression in Posix Extended Regular Expressions format. The match is done in a case-insensitive way. It is necessary to set the ``keepIncomingHeaders`` to :func:`addDOHLocal()` to use this rule"
   parameters:
