@@ -831,6 +831,8 @@ IncomingTCPConnectionState::QueryProcessingResult IncomingTCPConnectionState::ha
   auto dnsCryptResponse = dnsdist::dnscrypt::checkDNSCryptQuery(*d_ci.cs, query, ids.dnsCryptQuery, ids.queryRealTime.d_start.tv_sec, true);
   if (dnsCryptResponse) {
     TCPResponse response;
+    response.d_buffer = std::move(query);
+
     d_state = State::idle;
     ++d_currentQueriesCount;
     queueResponse(state, now, std::move(response), false);
