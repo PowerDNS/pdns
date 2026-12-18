@@ -565,10 +565,10 @@ static void setupLocalSocket(ClientState& clientState, const ComboAddress& addr,
   }
 
 #ifdef HAVE_EBPF
-  /* for now eBPF filtering is not enabled on QUIC sockets because the eBPF code tries
+  /* for now eBPF filtering is not enabled on QUIC or DNSCrypt sockets because the eBPF code tries
      to parse the QNAME from the payload for all UDP datagrams, which obviously does not
      work well for these. */
-  if (!isQUIC && g_defaultBPFFilter && !g_defaultBPFFilter->isExternal()) {
+  if (!isQUIC && clientState.dnscryptCtx == nullptr && g_defaultBPFFilter && !g_defaultBPFFilter->isExternal()) {
     clientState.attachFilter(g_defaultBPFFilter, socket);
     VERBOSESLOG(infolog("Attaching default BPF Filter to %s frontend %s", (!tcp ? std::string("UDP") : std::string("TCP")), addr.toStringWithPort()),
                 logger->info(Logr::Info, "Attaching default BPF Filter to frontend", "frontend.address", Logging::Loggable(addr), "network.transport", Logging::Loggable((!tcp ? std::string("udp") : std::string("tcp")))));
