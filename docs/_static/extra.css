@@ -26,3 +26,7 @@
 .md-tabs__link {
   opacity: 0.85;
 }
+
+a.changelog-reference.headerlink.reference.internal {
+  display: none;
+}
