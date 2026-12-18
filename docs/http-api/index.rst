@@ -3,7 +3,7 @@ Built-in Webserver and HTTP API
 
 The PowerDNS Authoritative Server features a built-in webserver that exposes a JSON/REST API.
 This API allows for controlling several functions, reading statistics and modifying zone content, metadata and DNSSEC key material.
-The API has an `OpenAPI definition <redoc.html>`__.
+The API has an :doc:`OpenAPI definition <swagger>`.
 
 Webserver
 ---------
@@ -368,6 +368,7 @@ The API exposes several endpoints and objects:
 .. toctree::
   :maxdepth: 1
 
+  swagger
   server
   zone
   views
