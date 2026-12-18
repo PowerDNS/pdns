@@ -48,6 +48,15 @@
 
 using namespace dnsdist::doq;
 
+/* from rfc9114 section 8.1 */
+enum class H3_Error_Codes : uint16_t
+{
+  H3_NO_ERROR = 0x100,
+  H3_INTERNAL_ERROR = 0x102,
+  H3_REQUEST_REJECTED = 0x10b, // no processing should have been done, this means the query was never sent to the backend, for example
+  H3_REQUEST_CANCELLED = 0x10c, // partial processing might have been done
+};
+
 class H3Connection : public QUICConnection
 {
 public:
@@ -70,6 +79,13 @@ public:
   QuicheHTTP3Connection d_http3{nullptr, quiche_h3_conn_free};
   // buffer request headers by streamID
   std::unordered_map<uint64_t, dnsdist::doh3::h3_headers_t> d_headersBuffers;
+
+  struct WaitingToBeQueuedResponse
+  {
+    std::vector<std::pair<PacketBuffer, PacketBuffer>> d_headers;
+    PacketBuffer d_payload;
+  };
+  std::unordered_map<uint64_t, WaitingToBeQueuedResponse> d_waitingToBeQueuedResponses;
 };
 
 static void sendBackDOH3Unit(DOH3UnitUniquePtr&& unit, const char* description);
@@ -280,7 +296,7 @@ static bool tryWriteResponse(H3Connection& conn, const uint64_t streamID, Packet
     }
     if (res < 0) {
       // Shutdown with internal error code
-      quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(dnsdist::doq::DOQ_Error_Codes::DOQ_INTERNAL_ERROR));
+      quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(H3_Error_Codes::H3_INTERNAL_ERROR));
       return true;
     }
     pos += res;
@@ -289,16 +305,120 @@ static bool tryWriteResponse(H3Connection& conn, const uint64_t streamID, Packet
   return true;
 }
 
-static void addHeaderToList(std::vector<quiche_h3_header>& headers, const char* name, size_t nameLen, const char* value, size_t valueLen)
+static void addHeaderToList(std::vector<quiche_h3_header>& headers, const uint8_t* name, size_t nameLen, const uint8_t* value, size_t valueLen)
 {
   headers.emplace_back((quiche_h3_header){
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Quiche API
-    .name = reinterpret_cast<const uint8_t*>(name),
+    .name = name,
     .name_len = nameLen,
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Quiche API
-    .value = reinterpret_cast<const uint8_t*>(value),
+    .value = value,
     .value_len = valueLen,
   });
+}
+
+static void addHeaderToList(std::vector<quiche_h3_header>& headers, const char* name, size_t nameLen, const char* value, size_t valueLen)
+{
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Quiche API
+  addHeaderToList(headers, reinterpret_cast<const uint8_t*>(name), nameLen, reinterpret_cast<const uint8_t*>(value), valueLen);
+}
+
+static void saveWaitingToBeQueuedResponse(H3Connection& conn, uint64_t streamID, const std::vector<quiche_h3_header>& headers, PacketBuffer&& payload)
+{
+  H3Connection::WaitingToBeQueuedResponse response;
+  response.d_payload = std::move(payload);
+  response.d_headers.reserve(headers.size());
+  for (const auto& header : headers) {
+    PacketBuffer name;
+    name.reserve(header.name_len);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    name.insert(name.end(), header.name, header.name + header.name_len);
+    PacketBuffer value;
+    value.reserve(header.value_len);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    value.insert(value.end(), header.value, header.value + header.value_len);
+    response.d_headers.emplace_back(std::move(name), std::move(value));
+  }
+  conn.d_waitingToBeQueuedResponses.emplace(streamID, std::move(response));
+}
+
+static bool trySendResponse(H3Connection& conn, uint64_t streamID, const std::vector<quiche_h3_header>& headers, const uint8_t* body, size_t len, bool initialAttempt)
+{
+  auto returnValue = quiche_h3_send_response(conn.d_http3.get(), conn.d_conn.get(),
+                                             streamID, headers.data(),
+                                             headers.size(),
+                                             len == 0);
+  if (returnValue == QUICHE_H3_ERR_STREAM_BLOCKED) {
+    if (initialAttempt) {
+      PacketBuffer payload;
+      payload.reserve(len);
+      // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+      payload.insert(payload.end(), body, body + len);
+      saveWaitingToBeQueuedResponse(conn, streamID, headers, std::move(payload));
+    }
+    return false;
+  }
+  if (returnValue != 0) {
+    quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(H3_Error_Codes::H3_INTERNAL_ERROR));
+    return true;
+  }
+
+  if (len == 0) {
+    return true;
+  }
+
+  size_t pos = 0;
+  while (pos < len) {
+    // send_body takes care of setting fin to false if it cannot send the entire content so we can try again.
+    auto res = quiche_h3_send_body(conn.d_http3.get(), conn.d_conn.get(),
+                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic): Quiche API
+                                   streamID, const_cast<uint8_t*>(body) + pos, len - pos, true);
+    if (res == QUICHE_H3_ERR_DONE || res == QUICHE_H3_TRANSPORT_ERR_DONE) {
+      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic): Quiche API
+      conn.d_streamOutBuffers[streamID] = PacketBuffer(body + pos, body + len);
+      return true;
+    }
+    if (res < 0) {
+      // Shutdown with internal error code
+      quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(H3_Error_Codes::H3_INTERNAL_ERROR));
+      return true;
+    }
+    pos += res;
+  }
+
+  return true;
+}
+
+static bool flushWaitingToBeQueuedResponses(H3Connection& conn)
+{
+  bool flushed = false;
+  for (auto streamIt = conn.d_waitingToBeQueuedResponses.begin(); streamIt != conn.d_waitingToBeQueuedResponses.end();) {
+    const auto& streamID = streamIt->first;
+    auto& response = streamIt->second;
+    auto streamWritable = quiche_conn_stream_writable(conn.d_conn.get(), streamID, 1U);
+    if (streamWritable == 1) {
+      flushed = true;
+      std::vector<quiche_h3_header> headers;
+      headers.reserve(response.d_headers.size());
+      for (const auto& header : response.d_headers) {
+        addHeaderToList(headers, header.first.data(), header.first.size(), header.second.data(), header.second.size());
+      }
+      if (trySendResponse(conn, streamID, headers, response.d_payload.data(), response.d_payload.size(), false)) {
+
+        streamIt = conn.d_waitingToBeQueuedResponses.erase(streamIt);
+        continue;
+      }
+      ++streamIt;
+      continue;
+    }
+    if (streamWritable == 0) {
+      // still active but not writable yet
+      ++streamIt;
+      continue;
+    }
+    // the stream is dead, remove it
+    streamIt = conn.d_waitingToBeQueuedResponses.erase(streamIt);
+  }
+
+  return flushed;
 }
 
 static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const uint8_t* body, size_t len, const dnsdist::doh3::h3_headers_t& customHeaders, const std::string& contentType = {}, bool sendCacheControlHeader = false)
@@ -348,38 +468,7 @@ static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16
     addHeaderToList(headers, name.data(), name.size(), value.data(), value.size());
   }
 
-  auto returnValue = quiche_h3_send_response(conn.d_http3.get(), conn.d_conn.get(),
-                                             streamID, headers.data(),
-                                             headers.size(),
-                                             len == 0);
-  if (returnValue != 0) {
-    /* in theory it could be QUICHE_H3_ERR_STREAM_BLOCKED if the stream is not writable / congested, but we are not going to handle this case */
-    quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(dnsdist::doq::DOQ_Error_Codes::DOQ_INTERNAL_ERROR));
-    return;
-  }
-
-  if (len == 0) {
-    return;
-  }
-
-  size_t pos = 0;
-  while (pos < len) {
-    // send_body takes care of setting fin to false if it cannot send the entire content so we can try again.
-    auto res = quiche_h3_send_body(conn.d_http3.get(), conn.d_conn.get(),
-                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic): Quiche API
-                                   streamID, const_cast<uint8_t*>(body) + pos, len - pos, true);
-    if (res == QUICHE_H3_ERR_DONE || res == QUICHE_H3_TRANSPORT_ERR_DONE) {
-      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic): Quiche API
-      conn.d_streamOutBuffers[streamID] = PacketBuffer(body + pos, body + len);
-      return;
-    }
-    if (res < 0) {
-      // Shutdown with internal error code
-      quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(1));
-      return;
-    }
-    pos += res;
-  }
+  trySendResponse(conn, streamID, headers, body, len, true);
 }
 
 static void h3_send_response(H3Connection& conn, const uint64_t streamID, uint16_t statusCode, const std::string& content, const dnsdist::doh3::h3_headers_t& customHeaders, bool sendCacheControlHeader)
@@ -397,7 +486,7 @@ static void handleResponse(DOH3Frontend& frontend, H3Connection& conn, const uin
     ++frontend.d_errorResponses;
   }
   if (response.empty()) {
-    quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(DOQ_Error_Codes::DOQ_UNSPECIFIED_ERROR));
+    quiche_conn_stream_shutdown(conn.d_conn.get(), streamID, QUICHE_SHUTDOWN_WRITE, static_cast<uint64_t>(H3_Error_Codes::H3_REQUEST_CANCELLED));
   }
   else {
     h3_send_response(conn, streamID, statusCode, &response.at(0), response.size(), customHeaders ? *customHeaders : frontend.d_customResponseHeaders, contentType, frontend.d_sendCacheControlHeaders);
@@ -1154,7 +1243,10 @@ void doh3Thread(ClientState* clientState)
               /* if we have processed stalled responses, we might have pending data on this connection again, let's try to send it right away */
               flushEgress(sock, conn->second.d_conn, conn->second.d_peer, conn->second.d_localAddr, buffer, clientState->local.isUnspecified());
             }
-
+            if (flushWaitingToBeQueuedResponses(conn->second)) {
+              /* same than above */
+              flushEgress(sock, conn->second.d_conn, conn->second.d_peer, conn->second.d_localAddr, buffer, clientState->local.isUnspecified());
+            }
             ++conn;
           }
         }
