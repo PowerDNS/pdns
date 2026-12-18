@@ -301,6 +301,47 @@ class TestDNSCrypt(DNSCryptTest):
         self.doDNSCryptQuery(client, query, response, True)
 
 
+class TestDNSCryptTCPOnly(DNSCryptTest):
+    _config_template = """
+    setKey("%s")
+    controlSocket("127.0.0.1:%d")
+    generateDNSCryptCertificate("DNSCryptProviderPrivate.key", "DNSCryptResolver.cert", "DNSCryptResolver.key", %d, %d, %d)
+    addDNSCryptBind("127.0.0.1:%d", "%s", "DNSCryptResolver.cert", "DNSCryptResolver.key")
+    newServer{address="127.0.0.1:%d"}
+    """
+
+    _config_params = [
+        "_consoleKeyB64",
+        "_consolePort",
+        "_resolverCertificateSerial",
+        "_resolverCertificateValidFrom",
+        "_resolverCertificateValidUntil",
+        "_dnsDistPortDNSCrypt",
+        "_providerName",
+        "_testServerPort",
+    ]
+
+    def testSimpleA(self):
+        """
+        DNSCrypt (TCP only): encrypted A query
+        """
+        client = dnscrypt.DNSCryptClient(
+            self._providerName,
+            self._providerFingerprint,
+            "127.0.0.1",
+            self._dnsDistPortDNSCrypt,
+            useTCPToRetrieveCertificates=True,
+        )
+        name = "a.dnscrypt.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN")
+        response = dns.message.make_response(query)
+        rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.A, "192.2.0.1")
+        response.answer.append(rrset)
+
+        self.doDNSCryptQuery(client, query, response, False)
+        self.doDNSCryptQuery(client, query, response, True)
+
+
 class TestDNSCryptYaml(TestDNSCrypt):
     _config_template = """
     function checkDNSCryptUDP(dq)
