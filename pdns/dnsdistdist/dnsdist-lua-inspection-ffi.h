@@ -23,6 +23,7 @@
 typedef struct dnsdist_ffi_stat_node_t dnsdist_ffi_stat_node_t;
 
 uint64_t dnsdist_ffi_stat_node_get_queries_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
+/* Note that this might be off when EDNS extended rcodes are used, as the OPT RR is not parsed. */
 uint64_t dnsdist_ffi_stat_node_get_noerrors_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
 uint64_t dnsdist_ffi_stat_node_get_nxdomains_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
 uint64_t dnsdist_ffi_stat_node_get_servfails_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
@@ -39,6 +40,7 @@ unsigned int dnsdist_ffi_stat_node_get_children_count(const dnsdist_ffi_stat_nod
    itself. It's quite unexpected but breaking the existing behaviour now would be painful.
 */
 uint64_t dnsdist_ffi_stat_node_get_children_queries_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
+/* Note that this might be off when EDNS extended rcodes are used, as the OPT RR is not parsed. */
 uint64_t dnsdist_ffi_stat_node_get_children_noerrors_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
 uint64_t dnsdist_ffi_stat_node_get_children_nxdomains_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
 uint64_t dnsdist_ffi_stat_node_get_children_servfails_count(const dnsdist_ffi_stat_node_t* node) __attribute__((visibility("default")));
