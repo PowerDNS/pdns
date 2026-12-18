@@ -770,6 +770,14 @@ void RecordTextReader::xfrText(string& val, bool multi, bool /* lenField */)
   }
 }
 
+void RecordTextReader::xfrNonEmptyText(string& val, bool multi, bool lenField)
+{
+  if (eof()) {
+    throw std::runtime_error("non-empty text isn't");
+  }
+  xfrText(val, multi, lenField);
+}
+
 #ifdef HAVE_LUA_RECORDS
 void RecordTextReader::xfrLua(string& val)
 {
@@ -1125,6 +1133,14 @@ void RecordTextWriter::xfrText(const string& val, bool /* multi */, bool /* lenF
   else {
     d_string.append(val);
   }
+}
+
+void RecordTextWriter::xfrNonEmptyText(const string& val, bool multi, bool lenField)
+{
+  if (d_string.empty()) {
+    throw std::runtime_error("non-empty text isn't");
+  }
+  xfrText(val, multi, lenField);
 }
 
 #ifdef HAVE_LUA_RECORDS

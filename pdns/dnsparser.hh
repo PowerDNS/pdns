@@ -153,6 +153,8 @@ public:
     text=getText(multi, lenField);
   }
 
+  void xfrNonEmptyText(string &text, bool multi=false, bool lenField=true);
+
 #ifdef HAVE_LUA_RECORDS
   void xfrLua(string &text)
   {
