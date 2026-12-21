@@ -613,9 +613,11 @@ class TestAPIBasics(APITestsBase):
         for entry in queries:
             for value in expectedValues:
                 self.assertIn(value, entry)
+                self.assertEqual(entry["name"], name)
         for entry in responses:
             for value in expectedResponseValues:
                 self.assertIn(value, entry)
+                self.assertEqual(entry["name"], name)
 
         # now send empty queries (no qname)
         query = dns.message.Message()
@@ -633,9 +635,11 @@ class TestAPIBasics(APITestsBase):
         for entry in queries:
             for value in expectedValues:
                 self.assertIn(value, entry)
+                self.assertEqual(entry["name"], name)
         for entry in responses:
             for value in expectedResponseValues:
                 self.assertIn(value, entry)
+                self.assertEqual(entry["name"], name)
 
 
 class TestAPIServerDown(APITestsBase):
