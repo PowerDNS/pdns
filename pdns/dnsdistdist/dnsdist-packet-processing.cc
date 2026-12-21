@@ -379,7 +379,7 @@ void handleResponseSent(InternalQueryState& ids, double latencyUs, const ComboAd
 
 void handleResponseSent(DNSName&& qname, const QType& qtype, double latencyUs, const ComboAddress& client, const ComboAddress& backend, unsigned int size, const dnsheader& cleartextDH, dnsdist::Protocol outgoingProtocol, dnsdist::Protocol incomingProtocol, bool fromBackend)
 {
-  if (g_rings.shouldRecordResponses()) {
+  if (g_rings.shouldRecordResponses() && !qname.empty()) {
     timespec now{};
     gettime(&now);
     g_rings.insertResponse(now, client, std::move(qname), qtype, static_cast<unsigned int>(latencyUs), size, cleartextDH, backend, outgoingProtocol);
