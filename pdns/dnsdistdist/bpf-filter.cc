@@ -287,19 +287,19 @@ BPFFilter::BPFFilter(std::unordered_map<std::string, MapConfiguration>& configs,
 
     // SCARY CODE ENDS HERE
 
-    auto program = dnsdist::bpf::loadProgram(dnsdist::bpf::ProgramType::SocketFilter,
-                                             // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
-                                             main_filter,
-                                             sizeof(main_filter));
+    auto program = dnsdist::bpf::loadProgramWithoutMaps(dnsdist::bpf::ProgramType::SocketFilter,
+                                                        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
+                                                        main_filter,
+                                                        sizeof(main_filter));
     if (!program.has_value()) {
       throw std::runtime_error("Error load the main eBPF filter: " + program.error());
     }
     d_mainfilter = std::move(program.value());
 
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
-    program = dnsdist::bpf::loadProgram(dnsdist::bpf::ProgramType::SocketFilter,
-                                        qname_filter,
-                                        sizeof(qname_filter));
+    program = dnsdist::bpf::loadProgramWithoutMaps(dnsdist::bpf::ProgramType::SocketFilter,
+                                                   qname_filter,
+                                                   sizeof(qname_filter));
 
     if (!program.has_value()) {
       throw std::runtime_error("Error load the qname eBPF filter: " + program.error());

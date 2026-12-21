@@ -22,21 +22,23 @@
 #define DDIST_MAX_NUMBER_OF_QUEUES 256
 #endif /* DDIST_MAX_NUMBER_OF_QUEUES */
 
-// /sys/fs/bpf/dnsdist/addr-v4
+// /sys/fs/bpf/dnsdist/addr4
 struct {
   __uint(type, BPF_MAP_TYPE_HASH);
   __uint(max_entries, DDIST_MAPS_SIZE);
   __uint(key_size, sizeof(uint32_t));
   __uint(value_size, sizeof(struct map_value));
-} v4filter SEC(".maps");
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} addr4 SEC(".maps");
 
-// /sys/fs/bpf/dnsdist/addr-v6
+// /sys/fs/bpf/dnsdist/addrv6
 struct {
   __uint(type, BPF_MAP_TYPE_HASH);
   __uint(max_entries, DDIST_MAPS_SIZE);
   __uint(key_size, sizeof(struct in6_addr));
   __uint(value_size, sizeof(struct map_value));
-} v6filter SEC(".maps");
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} addr6 SEC(".maps");
 
 // /sys/fs/bpf/dnsdist/qnames
 struct {
@@ -44,7 +46,8 @@ struct {
   __uint(max_entries, DDIST_MAPS_SIZE);
   __uint(key_size, sizeof(struct dns_qname));
   __uint(value_size, sizeof(struct map_value));
-} qnamefilter SEC(".maps");
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} qnames SEC(".maps");
 
 #ifndef DISABLE_LOGGING
 // /sys/fs/bpf/dnsdist/progs
@@ -60,17 +63,21 @@ struct {
 struct {
   __uint(type, BPF_MAP_TYPE_LPM_TRIE);
   __uint(max_entries, DDIST_MAPS_SIZE);
-  __uint(key_size, sizeof(struct CIDR4));
-  __uint(value_size, sizeof(struct map_value));
-} cidr4filter SEC(".maps");
+  __type(key, struct CIDR4);
+  __type(value, struct map_value);
+  __uint(map_flags, BPF_F_NO_PREALLOC);
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} cidr4 SEC(".maps");
 
 // /sys/fs/bpf/dnsdist/cdir6
 struct {
   __uint(type, BPF_MAP_TYPE_LPM_TRIE);
   __uint(max_entries, DDIST_MAPS_SIZE);
-  __uint(key_size, sizeof(struct CIDR6));
-  __uint(value_size, sizeof(struct map_value));
-} cidr6filter SEC(".maps");
+  __type(key, struct CIDR6);
+  __type(value, struct map_value);
+  __uint(map_flags, BPF_F_NO_PREALLOC);
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} cidr6 SEC(".maps");
 
 // /sys/fs/bpf/dnsdist/xskmap
 struct {
@@ -78,23 +85,26 @@ struct {
   __uint(max_entries, DDIST_MAX_NUMBER_OF_QUEUES);
   __type(key, uint32_t);
   __type(value, uint32_t);
-} xsk_map SEC(".maps");
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} xskmap SEC(".maps");
 
-// /sys/fs/bpf/dnsdist/xsk-destinations-v4
+// /sys/fs/bpf/dnsdist/xskdests4
 struct {
   __uint(type, BPF_MAP_TYPE_HASH);
   __uint(max_entries, DDIST_MAPS_SIZE);
   __type(key, struct IPv4AndPort);
   __type(value, bool);
-} xskDestinationsV4 SEC(".maps");
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} xskdests4 SEC(".maps");
 
-// /sys/fs/bpf/dnsdist/xsk-destinations-v6
+// /sys/fs/bpf/dnsdist/xskdests6
 struct {
   __uint(type, BPF_MAP_TYPE_HASH);
   __uint(max_entries, DDIST_MAPS_SIZE);
   __type(key, struct IPv6AndPort);
   __type(value, bool);
-} xskDestinationsV6 SEC(".maps");
+  __uint(pinning, LIBBPF_PIN_BY_NAME);
+} xskdests6 SEC(".maps");
 
 /*
  * Recalculate the checksum
@@ -183,7 +193,7 @@ static inline struct map_value* check_qname(struct cursor* c)
 
   // check if Qname/Qtype is blocked
   qkey.qtype = bpf_htons(qtype);
-  struct map_value* value = bpf_map_lookup_elem(&qnamefilter, &qkey);
+  struct map_value* value = bpf_map_lookup_elem(&qnames, &qkey);
   if (value) {
     return value;
   }
@@ -191,7 +201,7 @@ static inline struct map_value* check_qname(struct cursor* c)
   // check with Qtype 65535 (*)
   qkey.qtype = 65535;
 
-  return bpf_map_lookup_elem(&qnamefilter, &qkey);
+  return bpf_map_lookup_elem(&qnames, &qkey);
 }
 
 /*
@@ -220,7 +230,7 @@ static inline enum xdp_action parseIPV4([[maybe_unused]] struct xdp_md* ctx, str
     memset(&v4Dest, 0, sizeof(v4Dest));
     v4Dest.port = udp->dest;
     v4Dest.addr = ipv4->daddr;
-    if (!bpf_map_lookup_elem(&xskDestinationsV4, &v4Dest)) {
+    if (!bpf_map_lookup_elem(&xskdests4, &v4Dest)) {
       return XDP_PASS;
     }
     dns = parse_dnshdr(c);
@@ -242,14 +252,14 @@ static inline enum xdp_action parseIPV4([[maybe_unused]] struct xdp_md* ctx, str
   key.addr = bpf_htonl(ipv4->saddr);
 
   // if the address is blocked, perform the corresponding action
-  struct map_value* value = bpf_map_lookup_elem(&v4filter, &key.addr);
+  struct map_value* value = bpf_map_lookup_elem(&addr4, &key.addr);
   if (value) {
     goto res;
   }
 
   key.cidr = 32;
   key.addr = bpf_htonl(key.addr);
-  value = bpf_map_lookup_elem(&cidr4filter, &key);
+  value = bpf_map_lookup_elem(&cidr4, &key);
   if (value) {
     goto res;
   }
@@ -318,7 +328,7 @@ static inline enum xdp_action parseIPV6([[maybe_unused]] struct xdp_md* ctx, str
     memset(&v6Dest, 0, sizeof(v6Dest));
     v6Dest.port = udp->dest;
     memcpy(&v6Dest.addr, &ipv6->daddr, sizeof(v6Dest.addr));
-    if (!bpf_map_lookup_elem(&xskDestinationsV6, &v6Dest)) {
+    if (!bpf_map_lookup_elem(&xskdests6, &v6Dest)) {
       return XDP_PASS;
     }
     dns = parse_dnshdr(c);
@@ -340,13 +350,13 @@ static inline enum xdp_action parseIPV6([[maybe_unused]] struct xdp_md* ctx, str
   key.addr = ipv6->saddr;
 
   // if the address is blocked, perform the corresponding action
-  struct map_value* value = bpf_map_lookup_elem(&v6filter, &key.addr);
+  struct map_value* value = bpf_map_lookup_elem(&addr6, &key.addr);
   if (value) {
     goto res;
   }
 
   key.cidr = 128;
-  value = bpf_map_lookup_elem(&cidr6filter, &key);
+  value = bpf_map_lookup_elem(&cidr6, &key);
   if (value) {
     goto res;
   }
@@ -410,7 +420,7 @@ int xdp_dns_filter(struct xdp_md* ctx)
 res:
   switch (r) {
   case XDP_REDIRECT:
-    return bpf_redirect_map(&xsk_map, ctx->rx_queue_index, 0);
+    return bpf_redirect_map(&xskmap, ctx->rx_queue_index, 0);
   case XDP_TX: { // swap MAC addresses
     uint8_t swap_eth[ETH_ALEN];
     memcpy(swap_eth, eth->h_dest, ETH_ALEN);

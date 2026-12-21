@@ -1017,6 +1017,7 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
     if (opts.count("forceGeneric") == 1) {
       path = boost::get<bool>(opts.at("forceGeneric"));
     }
+    dnsdist::xsk::initializeBPFProgramAndMaps(path, ifName, forceGeneric);
     auto socket = std::make_shared<XskSocket>(frameNums, ifName, queue_id, path, forceGeneric);
     dnsdist::xsk::g_xsk.push_back(socket);
     return socket;

@@ -186,7 +186,8 @@ XskSocket::XskSocket(size_t frameNum_, std::string ifName_, uint32_t queue_id, c
     .events = POLLIN,
     .revents = 0});
 
-  const auto xskMapFd = FDWrapper(bpf_obj_get(xskMapPath.c_str()));
+  auto xskMapFile = xskMapPath + "/xskmap";
+  const auto xskMapFd = FDWrapper(bpf_obj_get(xskMapFile.c_str()));
 
   if (xskMapFd.getHandle() < 0) {
     throw std::runtime_error("Error getting BPF map from path '" + xskMapPath + "'");
