@@ -641,7 +641,7 @@ void handleResponseSent(const InternalQueryState& ids, double latencyUs, const C
 
 void handleResponseSent(const DNSName& qname, const QType& qtype, double latencyUs, const ComboAddress& client, const ComboAddress& backend, unsigned int size, const dnsheader& cleartextDH, dnsdist::Protocol outgoingProtocol, dnsdist::Protocol incomingProtocol, bool fromBackend)
 {
-  if (!qname.empty() && g_rings.shouldRecordResponses()) {
+  if (g_rings.shouldRecordResponses()) {
     timespec now{};
     gettime(&now);
     g_rings.insertResponse(now, client, qname, qtype, static_cast<unsigned int>(latencyUs), size, cleartextDH, backend, outgoingProtocol);
