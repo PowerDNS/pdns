@@ -127,13 +127,13 @@ def get_deb_release_content_href(content_type, params_json):
         return False
 
 
-def pulp_upload_file_packages_by_folder(repo_name, source, destination_path):
+def pulp_upload_file_packages_by_folder(repo_names, source, destination_path):
     """
     Uploads files in a repo of type file in 2 steps: first uploads
     the artifact whithout a type and the creates file object on a
     specific path
     """
-
+    repo_names = list(dict.fromkeys(repo_names))
     content_hrefs = []
 
     for root, dirs, files in os.walk(source):
@@ -142,17 +142,19 @@ def pulp_upload_file_packages_by_folder(repo_name, source, destination_path):
             # First upload file as an artifact
             cmd = f"file content upload --file {full_path} --relative-path {destination_path}/{file} --chunk-size 500MB"
             content = run_pulp_cmd(cmd)
-            content_sha256 = get_pulp_output_attribute(content, "sha256")
-            content_hrefs.append({"sha256": content_sha256, "relative_path": f"{destination_path}/{file}"})
+            content_href = get_pulp_output_attribute(content, "pulp_href")
 
-    if content_hrefs:
-        cmd = f"file repository content modify --repository {repo_name} --add-content '{json.dumps(content_hrefs)}'"
-        run_pulp_cmd(cmd)
-    else:
-        print(
-            f"::error::No File content HREF available for adding to repository {repo_name}."
-        )
+            if content_href not in content_hrefs:
+                content_hrefs.append(content_href)
+
+    if not content_hrefs:
+        print(f"::error::No File content found in {source}")
         sys.exit(1)
+
+    for repo in repo_names:
+        repository = get_pulp_repository(repo, "file")
+        repository_href = repository.get("pulp_href")
+        pulp_repository_modify(repository_href, content_hrefs)
 
 
 def pulp_create_publication(repo_name, repo_type):
@@ -297,7 +299,7 @@ def get_pulp_task_result(task_href):
     return task_result
 
 
-def pulp_upload_deb_packages_by_folder(repo_name, distribution_name, source):
+def pulp_upload_deb_packages_by_folder(repo_names, distribution_name, source):
     """
     This function uploads .deb packages to a Pulp deb repository. Done in 2 steps: first, it
     uploads the content without a repository associated and creating also the object associating the
@@ -305,6 +307,7 @@ def pulp_upload_deb_packages_by_folder(repo_name, distribution_name, source):
     references a APT distribution i.e. noble-auth-50), and then adds all objects
     to the repository in batch mode to avoid blocking the resource in case of simultaneous uploads
     """
+    repo_names = list(dict.fromkeys(repo_names))
 
     packages = []
     release_components = []
@@ -368,17 +371,18 @@ def pulp_upload_deb_packages_by_folder(repo_name, distribution_name, source):
                 release_architectures.append(ra_href)
                 package_release_components.append(prc_href)
 
-    # Add all upload packages to the repository
-    repository = get_pulp_repository(repo_name, "deb")
-    repository_href = repository.get("pulp_href")
+    # Add all upload packages to each repository
+    for repo in repo_names:
+        repository = get_pulp_repository(repo, "deb")
+        repository_href = repository.get("pulp_href")
 
-    pulp_repository_modify(
-        repository_href,
-        packages
-        + release_components
-        + release_architectures
-        + package_release_components,
-    )
+        pulp_repository_modify(
+            repository_href,
+            packages
+            + release_components
+            + release_architectures
+            + package_release_components,
+        )
 
 
 def main():
@@ -398,7 +402,7 @@ def main():
     parser.add_argument(
         "--repo_name",
         required=True,
-        help="Name of the repository. One or more space-separated names may be given for repo_type rpm",
+        help="Name of the repository. One or more space-separated names may be given",
     )
     parser.add_argument(
         "--distribution_name",
@@ -426,9 +430,6 @@ def main():
     if not repo_names:
         parser.error("--repo_name is mandatory")
 
-    if len(repo_names) > 1 and args.repo_type != "rpm":
-        parser.error("multiple repository names are allowed ONLY for repo_type rpm")
-
     match (args.command, args.repo_type):
         case ("upload-packages", "rpm"):
             pulp_upload_rpm_packages_by_folder(repo_names, args.source)
@@ -438,7 +439,7 @@ def main():
                     "--distribution_name is mandatory for upload-packages + repo_type deb"
                 )
             pulp_upload_deb_packages_by_folder(
-                repo_names[0], args.distribution_name, args.source
+                repo_names, args.distribution_name, args.source
             )
         case ("upload-packages", "file"):
             if not args.destination_path:
@@ -446,7 +447,7 @@ def main():
                     "--destination_path is mandatory for upload-packages + repo_type file"
                 )
             pulp_upload_file_packages_by_folder(
-                repo_names[0], args.source, args.destination_path
+                repo_names, args.source, args.destination_path
             )
         case ("create-publication", repo_type):
             for repo_name in repo_names:
