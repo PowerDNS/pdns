@@ -13,6 +13,9 @@ PULP_CI_PASSWORD = os.getenv("PULP_CI_PASSWORD", "")
 PULP_CMD_VENV = os.getenv("PULP_CMD_VENV", "")
 PULP_API_AUTH = requests.auth.HTTPBasicAuth(PULP_CI_USERNAME, PULP_CI_PASSWORD)
 PULP_API_HEADERS = {"Content-Type": "application/json"}
+# Legacy DEB values for each suite release file (instead of default ones Label: null, Origin: Pulp 3)
+PULP_DEB_RELEASE_ORIGIN = "PowerDNS"
+PULP_DEB_RELEASE_LABEL = "PowerDNS"
 
 
 def run_pulp_cmd(cmd):
@@ -313,6 +316,8 @@ def pulp_upload_deb_packages_by_folder(repo_names, distribution_name, source):
     release_components = []
     release_architectures = []
     package_release_components = []
+    rc_href = False
+    architectures = []
 
     for root, dirs, files in os.walk(source):
         for file in files:
@@ -324,35 +329,42 @@ def pulp_upload_deb_packages_by_folder(repo_names, distribution_name, source):
                 content_href = get_pulp_output_attribute(content, "pulp_href")
                 content_architecture = get_pulp_output_attribute(content, "architecture")
 
-                # Check is a new release component needs to be created
-                rc_data = {
-                    "component": "main",
-                    "distribution": distribution_name
-                }
-
-                rc_href = get_deb_release_content_href("release_components", rc_data)
-
+                # Create the release component only the first time
                 if not rc_href:
-                    res_rc = create_deb_release_content("release_components", rc_data)
-                    # The result of creating a release_component is not the actual object but a task_href
-                    task_href = res_rc.get("task")
-                    rc = get_pulp_task_result(task_href)
-                    rc_href = rc.get("pulp_href").strip()
+                    # Check is a new release component needs to be created
+                    rc_data = {
+                        "component": "main",
+                        "distribution": distribution_name
+                    }
+                    rc_href = get_deb_release_content_href("release_components", rc_data)
 
-                # Check is a new release architecture needs to be created
-                ra_data = {
-                    "architecture": content_architecture,
-                    "distribution": distribution_name
-                }
+                    if not rc_href:
+                        res_rc = create_deb_release_content("release_components", rc_data)
+                        # The result of creating a release_component is not the actual object but a task_href
+                        task_href = res_rc.get("task")
+                        rc = get_pulp_task_result(task_href)
+                        rc_href = rc.get("pulp_href").strip()
 
-                ra_href = get_deb_release_content_href("release_architectures", ra_data)
+                    release_components.append(rc_href)
 
-                if not ra_href:
-                    res_ra = create_deb_release_content("release_architectures", ra_data)
-                    # The result of creating a release_architecture is not the actual object but a task_href
-                    task_href = res_ra.get("task")
-                    ra = get_pulp_task_result(task_href)
-                    ra_href = ra.get("pulp_href").strip()
+                # Check a content architecture only once
+                if content_architecture not in architectures:
+                    ra_data = {
+                        "architecture": content_architecture,
+                        "distribution": distribution_name
+                    }
+
+                    ra_href = get_deb_release_content_href("release_architectures", ra_data)
+
+                    if not ra_href:
+                        res_ra = create_deb_release_content("release_architectures", ra_data)
+                        # The result of creating a release_architecture is not the actual object but a task_href
+                        task_href = res_ra.get("task")
+                        ra = get_pulp_task_result(task_href)
+                        ra_href = ra.get("pulp_href").strip()
+
+                    architectures.append(content_architecture)
+                    release_architectures.append(ra_href)
 
                 # Check is a new package release component needs to be created
                 prc_data = {
@@ -367,9 +379,33 @@ def pulp_upload_deb_packages_by_folder(repo_names, distribution_name, source):
                     prc_href = prc.get("pulp_href")
 
                 packages.append(content_href)
-                release_components.append(rc_href)
-                release_architectures.append(ra_href)
                 package_release_components.append(prc_href)
+
+    if not packages:
+        print(f"::error::No deb packages found in {source}")
+        sys.exit(1)
+
+    # available attributes: https://pulpproject.org/pulp_deb/restapi/#tag/Content:-Releases/operation/content_deb_releases_create
+    # suite is needed and cannot be skipped
+    release_data = {
+        "codename": distribution_name,
+        "suite": distribution_name,
+        "distribution": distribution_name,
+        "origin": PULP_DEB_RELEASE_ORIGIN,
+        "label": PULP_DEB_RELEASE_LABEL
+    }
+
+    release_href = get_deb_release_content_href("releases", release_data)
+
+    if not release_href:
+        res_release = create_deb_release_content("releases", release_data)
+        # The result of creating a release is not the actual object but a task_href
+        task_href = res_release.get("task")
+        release = get_pulp_task_result(task_href)
+        release_href = release.get("pulp_href").strip()
+
+    # the modify API call expects a list of hrefs
+    releases = [release_href]
 
     # Add all upload packages to each repository
     for repo in repo_names:
@@ -381,7 +417,8 @@ def pulp_upload_deb_packages_by_folder(repo_names, distribution_name, source):
             packages
             + release_components
             + release_architectures
-            + package_release_components,
+            + package_release_components
+            + releases,
         )
 
 
