@@ -489,7 +489,7 @@ void DynBlockRulesGroup::processResponseRules(counts_t& counts, StatNode& root, 
           root.submit(ringEntry.name, ((ringEntry.dh.rcode == 0 && ringEntry.usec == std::numeric_limits<unsigned int>::max()) ? -1 : ringEntry.dh.rcode), ringEntry.size, hit, std::nullopt);
         }
         catch (const std::exception& exp) {
-          warnlog("Error submitting name %s to Dynamic Block Suffix Match Rule policy: %s", ringEntry.name, exp.what());
+          warnlog("Error submitting name %s to Dynamic Block Suffix Match Rule policy: %s", ringEntry.name.toLogString(), exp.what());
         }
       }
     }
