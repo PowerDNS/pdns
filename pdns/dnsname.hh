@@ -175,7 +175,8 @@ public:
 
   std::string toString(const std::string& separator=".", const bool trailing=true) const;              //!< Our human-friendly, escaped, representation
   void toString(std::string& output, const std::string& separator=".", const bool trailing=true) const;
-  std::string toLogString() const; //!< like plain toString, but returns (empty) on empty names
+  [[nodiscard]] std::string toLogString() const; //!< like plain toStringRootDot, but returns (empty) on empty names
+  [[nodiscard]] std::string toLogStringTrailingDot() const; //!< like plain toString, but returns (empty) on empty names
   std::string toStringNoDot() const { return toString(".", false); }
   std::string toStringRootDot() const { if(isRoot()) return "."; else return toString(".", false); }
   std::string toDNSString() const;           //!< Our representation in DNS native format
