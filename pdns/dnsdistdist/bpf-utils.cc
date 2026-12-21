@@ -21,11 +21,14 @@
  */
 #include "bpf-utils.hh"
 
-#if defined(HAVE_BPF)
+#if defined(HAVE_EBPF)
+#include <net/if.h>
 #include <sys/syscall.h>
 #include <linux/bpf.h>
-
-//#include "ext/libbpf/libbpf.h"
+#include <linux/if_link.h>
+#if defined(HAVE_LIBBPF)
+#include <bpf/libbpf.h>
+#endif /* HAVE_LIBBPF */
 
 namespace dnsdist::bpf
 {
@@ -287,7 +290,7 @@ bool getNextMapKey(const FDWrapper& desc, const void* key, void* nextKey)
   return pdns::unexpected<std::string>("Unsupported BPF program type: " + std::to_string(static_cast<int>(type)));
 }
 
-pdns::expected<FDWrapper, std::string> loadProgram(ProgramType type, const void* content, size_t contentSize)
+pdns::expected<FDWrapper, std::string> loadProgramWithoutMaps(ProgramType type, const void* content, size_t contentSize)
 {
   auto programType = convertProgType(type);
   if (!programType.has_value()) {
@@ -307,5 +310,66 @@ pdns::expected<FDWrapper, std::string> loadProgram(ProgramType type, const void*
   return descriptor;
 }
 
+#if defined(HAVE_LIBBPF)
+pdns::expected<BPFProgramData, std::string> loadProgramWithMaps(ProgramType type, const void* content, size_t contentSize, const std::string& mapPinningPath)
+{
+  auto programType = convertProgType(type);
+  if (!programType.has_value()) {
+    return pdns::unexpected<std::string>(programType.error());
+  }
+
+  bpf_object_open_opts opts{};
+  opts.sz = sizeof(opts);
+  if (!mapPinningPath.empty()) {
+    opts.pin_root_path = mapPinningPath.c_str();
+  }
+  auto obj = std::unique_ptr<bpf_object, decltype(&bpf_object__close)>(bpf_object__open_mem(content, contentSize, &opts), bpf_object__close);
+  if (obj == nullptr) {
+    return pdns::unexpected<std::string>("Error opening XDP program: " + stringerror());
+  }
+
+  bpf_program* program = nullptr;
+  bpf_program* mainProgram = nullptr;
+  bpf_object__for_each_program(program, obj.get()) {
+    bpf_program__set_type(program, programType.value());
+    if (mainProgram == nullptr) {
+      mainProgram = program;
+    }
+  }
+
+  if (mainProgram == nullptr) {
+    return pdns::unexpected<std::string>("No program found in XDP object");
+  }
+
+  auto ret = bpf_object__load(obj.get());
+  if (ret != 0) {
+    return pdns::unexpected<std::string>("Error loading XDP program: " + stringerror());
+  }
+
+  auto desc = FDWrapper(bpf_program__fd(mainProgram));
+  if (desc.getHandle() == -1) {
+    return pdns::unexpected<std::string>("Unable to get XDP program descriptor");
+  }
+
+  return BPFProgramData{std::move(obj), std::move(desc)};
 }
-#endif /* HAVE_BPF */
+
+#if defined(HAVE_XSK)
+pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& desc, const std::string& itfName, bool forceGeneric)
+{
+  auto itfIndex = if_nametoindex(itfName.c_str());
+  if (itfIndex == 0) {
+    return pdns::unexpected<std::string>("Unable to get the index of the network interface named: '" + itfName + "': " + stringerror());
+  }
+
+  uint32_t flags = forceGeneric ? XDP_FLAGS_SKB_MODE : 0U;
+  auto ret = bpf_xdp_attach(itfIndex, desc.getHandle(), flags, nullptr);
+  if (ret != 0) {
+    return pdns::unexpected<std::string>("Unable to attach the XSK program to the network interface named: '" + itfName + "': " + stringerror());
+  }
+  return true;
+}
+#endif /* HAVE_XSK */
+#endif /* HAVE_LIBBPF */
+}
+#endif /* HAVE_EBPF */

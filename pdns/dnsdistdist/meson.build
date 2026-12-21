@@ -234,6 +234,7 @@ common_sources += files(
   src_dir / 'threadname.cc',
   src_dir / 'uuid-utils.cc',
   src_dir / 'xsk.cc',
+  src_dir / 'xsk-bpf-program.cc',
 )
 
 conditional_sources = {

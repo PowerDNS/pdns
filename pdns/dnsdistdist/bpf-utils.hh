@@ -25,7 +25,9 @@
 #include "expected.hh"
 #include "misc.hh"
 
-#if defined(HAVE_BPF)
+struct bpf_object;
+
+#if defined(HAVE_EBPF)
 namespace dnsdist::bpf
 {
 enum class MapType : uint8_t
@@ -59,6 +61,25 @@ enum class ProgramType : uint8_t
   XDP,
 };
 
-pdns::expected<FDWrapper, std::string> loadProgram(ProgramType type, const void* content, size_t contentSize);
+/* Loads a BPF program in kernel space. This function uses direct syscall loading, without using libbpf, and thus does
+   not handle setting up maps. See the loadProgramWithMaps() function below. */
+pdns::expected<FDWrapper, std::string> loadProgramWithoutMaps(ProgramType type, const void* content, size_t contentSize);
+
+#if defined(HAVE_LIBBPF)
+using BPFObjectPtr = std::unique_ptr<bpf_object, void (*)(bpf_object*)>;
+struct BPFProgramData
+{
+  /* This object needs to exist as long as the related program is in use. */
+  BPFObjectPtr d_objPtr{nullptr, nullptr};
+  FDWrapper d_programDescriptor{};
+};
+
+/* Loads a BPF program in kernel space via libbpf, creating and pinning maps if needed. */
+pdns::expected<BPFProgramData, std::string> loadProgramWithMaps(ProgramType type, const void* content, size_t contentSize, const std::string& mapPinningPath);
+
+#if defined(HAVE_XSK)
+pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& desc, const std::string& itfName, bool forceGeneric);
+#endif /* HAVE_XSK */
+#endif /* HAVE_LIBBPF */
 }
-#endif /* HAVE_BPF */
+#endif /* HAVE_EBPF */

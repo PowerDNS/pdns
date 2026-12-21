@@ -26,6 +26,7 @@
 #ifdef HAVE_XSK
 #include <sys/poll.h>
 
+#include "bpf-utils.hh"
 #include "dolog.hh"
 #include "dnsdist-metrics.hh"
 #include "dnsdist-udp.hh"
@@ -34,6 +35,7 @@
 #include "dnsdist-proxy-protocol.hh"
 #include "threadname.hh"
 #include "xsk.hh"
+#include "xsk-bpf-program.hh"
 
 namespace dnsdist::xsk
 {
@@ -236,7 +238,7 @@ void XskClientThread(ClientState* clientState)
 
 static std::string getDestinationMap(bool isV6)
 {
-  return !isV6 ? "/sys/fs/bpf/dnsdist/xsk-destinations-v4" : "/sys/fs/bpf/dnsdist/xsk-destinations-v6";
+  return !isV6 ? "/sys/fs/bpf/dnsdist/xskdests4" : "/sys/fs/bpf/dnsdist/xskdests6";
 }
 
 void addDestinationAddress(const ComboAddress& addr)
@@ -381,6 +383,23 @@ bool XskProcessQuery(ClientState& clientState, XskPacket& packet)
                 dnsdist::logging::getTopLogger("udp-xsk-frontend")->error(Logr::Info, e.what(), "Got an error in XSK UDP question thread while parsing a query", "source.address", Logging::Loggable(ids.origRemote), "dns.question.id", Logging::Loggable(queryId)));
   }
   return false;
+}
+
+void initializeBPFProgramAndMaps(const std::string& mapPath, const std::string& itfName, bool forceGeneric)
+{
+  static std::optional<dnsdist::bpf::BPFProgramData> data{std::nullopt};
+  if (data.has_value()) {
+    return;
+  }
+  auto result = dnsdist::bpf::loadProgramWithMaps(dnsdist::bpf::ProgramType::XDP, dnsdist::xsk::xsk_bpf_program_o, dnsdist::xsk::xsk_bpf_program_o_len, mapPath);
+  if (!result.has_value()) {
+    throw std::runtime_error("Error loading the XSK BPF program: " + result.error());
+  }
+  data = std::move(result.value());
+  auto attached = dnsdist::bpf::attachXSKProgramToInterface(data.value().d_programDescriptor, itfName, forceGeneric);
+  if (!attached.has_value()) {
+    throw std::runtime_error("Error attaching XSK program to interface '" + itfName + "': " + attached.error());
+  }
 }
 
 }
