@@ -71,7 +71,15 @@ class DNSCryptClient(object):
 
         return result
 
-    def __init__(self, providerName, providerFingerprint, resolverAddress, resolverPort=443, timeout=2):
+    def __init__(
+        self,
+        providerName,
+        providerFingerprint,
+        resolverAddress,
+        resolverPort=443,
+        timeout=2,
+        useTCPToRetrieveCertificates=False,
+    ):
         self._providerName = providerName
         self._providerFingerprint = binascii.unhexlify(providerFingerprint.lower().replace(":", ""))
         self._resolverAddress = resolverAddress
@@ -79,6 +87,7 @@ class DNSCryptClient(object):
         self._resolverCertificates = []
         self._publicKey, self._privateKey = libnacl.crypto_box_keypair()
         self._timeout = timeout
+        self._useTCPToRetrieveCertificates = useTCPToRetrieveCertificates
 
         addrType = self._addrToSocketType(self._resolverAddress)
         self._sock = socket.socket(addrType, socket.SOCK_DGRAM)
@@ -129,7 +138,7 @@ class DNSCryptClient(object):
         self.clearExpiredResolverCertificates()
 
         query = dns.message.make_query(self._providerName, dns.rdatatype.TXT, dns.rdataclass.IN)
-        data = self._sendQuery(query.to_wire())
+        data = self._sendQuery(query.to_wire(), self._useTCPToRetrieveCertificates)
 
         response = dns.message.from_wire(data)
         if response.rcode() != dns.rcode.NOERROR or len(response.answer) != 1:
