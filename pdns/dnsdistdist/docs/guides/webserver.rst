@@ -257,7 +257,7 @@ URL Endpoints
      # HELP dnsdist_frontend_servfail Number of SERVFAIL answers sent to clients
      # TYPE dnsdist_frontend_servfail counter
      dnsdist_frontend_servfail 0
-     # HELP dnsdist_frontend_noerror Number of NoError answers sent to clients
+     # HELP dnsdist_frontend_noerror Number of NoError answers sent to clients (this might be off when EDNS extended rcodes are used as the OPT RR is not parsed)
      # TYPE dnsdist_frontend_noerror counter
      dnsdist_frontend_noerror 0
      # HELP dnsdist_acl_drops Number of packets dropped because of the ACL
