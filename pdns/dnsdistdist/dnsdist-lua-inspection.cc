@@ -71,7 +71,12 @@ static LuaArray<std::vector<boost::variant<string, double>>> getGenResponses(uin
   vector<pair<unsigned int, DNSName>> rcounts;
   rcounts.reserve(counts.size());
   for (const auto& val : counts) {
-    rcounts.emplace_back(val.second, val.first.makeLowerCase());
+    try {
+      rcounts.emplace_back(val.second, val.first.makeLowerCase());
+    }
+    catch (const std::exception&) {
+      ;
+    }
   }
 
   sort(rcounts.begin(), rcounts.end(), [](const decltype(rcounts)::value_type& lhs, const decltype(rcounts)::value_type& rhs) {
@@ -88,9 +93,10 @@ static LuaArray<std::vector<boost::variant<string, double>>> getGenResponses(uin
     }
     else {
       try {
-        ret.emplace_back(count++, std::vector<boost::variant<string, double>>{rcEntry.second.toLogStringTrailingDot(), rcEntry.first, 100.0 * rcEntry.first / total});
+        ret.emplace_back(count, std::vector<boost::variant<string, double>>{rcEntry.second.toLogStringTrailingDot(), rcEntry.first, 100.0 * rcEntry.first / total});
+        ++count;
       }
-      catch (const std::exception& exp) {
+      catch (const std::exception&) {
         ;
       }
     }
@@ -153,9 +159,8 @@ static void statNodeRespRing(statvisitor_t visitor, uint64_t seconds)
       try {
         root.submit(entry.name, ((entry.dh.rcode == 0 && entry.usec == std::numeric_limits<uint32_t>::max()) ? -1 : entry.dh.rcode), entry.size, hit, std::nullopt, g_rings.getSamplingRate());
       }
-      catch (const std::exception& exp) {
-        SLOG(warnlog("Error processing response ring entry with name %s: %s", entry.name.toLogString(), exp.what()),
-             dnsdist::logging::getTopLogger(__func__)->error(Logr::Warning, exp.what(), "Error processing ring entry", "name", Logging::Loggable(entry.name)));
+      catch (const std::exception&) {
+        ;
       }
     }
   }
@@ -474,7 +479,12 @@ void setupLuaInspection(LuaContext& luaCtx)
     vector<pair<unsigned int, DNSName>> rcounts;
     rcounts.reserve(counts.size());
     for (const auto& entry : counts) {
-      rcounts.emplace_back(entry.second, entry.first.makeLowerCase());
+      try {
+        rcounts.emplace_back(entry.second, entry.first.makeLowerCase());
+      }
+      catch (const std::exception&) {
+        ;
+      }
     }
 
     sort(rcounts.begin(), rcounts.end(), [](const decltype(rcounts)::value_type& lhs, const decltype(rcounts)::value_type& rhs) {
@@ -490,9 +500,10 @@ void setupLuaInspection(LuaContext& luaCtx)
       }
       else {
         try {
-          ret.insert({count++, {entry.second.toLogStringTrailingDot(), entry.first, 100.0 * entry.first / total}});
+          ret.insert({count, {entry.second.toLogStringTrailingDot(), entry.first, 100.0 * entry.first / total}});
+          ++count;
         }
-        catch (const std::exception& exp) {
+        catch (const std::exception&) {
           ;
         }
       }
@@ -650,8 +661,8 @@ void setupLuaInspection(LuaContext& luaCtx)
             break;
           }
         }
-        catch (const std::exception& exp) {
-          ;
+        catch (const std::exception&) {
+          fmt.clear();
         }
       }
     }
@@ -688,8 +699,8 @@ void setupLuaInspection(LuaContext& luaCtx)
           break;
         }
       }
-      catch (const std::exception& exp) {
-        ;
+      catch (const std::exception&) {
+        fmt.clear();
       }
     }
 

@@ -1741,7 +1741,7 @@ static void handleCacheManagement(const YaHTTP::Request& req, YaHTTP::Response& 
 #endif /* DISABLE_WEB_CACHE_MANAGEMENT */
 
 template <typename T>
-static void addRingEntryToList(const Logr::Logger& logger, const struct timespec& now, Json::array& list, const T& entry)
+static bool addRingEntryToList(const Logr::Logger& logger, const struct timespec& now, Json::array& list, const T& entry)
 {
   constexpr bool response = std::is_same_v<T, Rings::Response>;
   try {
@@ -1771,11 +1771,13 @@ static void addRingEntryToList(const Logr::Logger& logger, const struct timespec
       tmp.emplace("backend", server != "0.0.0.0:0" ? std::move(server) : "Cache");
     }
     list.emplace_back(std::move(tmp));
+    return true;
   }
   catch (const std::exception& exp) {
     VERBOSESLOG(infolog("Error processing ring entry for metrics: %s", exp.what()),
                 logger.error(Logr::Info, exp.what(), "Error processing ring entry"));
   }
+  return false;
 }
 
 static void handleRings(const YaHTTP::Request& req, YaHTTP::Response& resp, const Logr::Logger& logger)
@@ -1821,20 +1823,22 @@ static void handleRings(const YaHTTP::Request& req, YaHTTP::Response& resp, cons
     if (!maxNumberOfQueries || numberOfQueries < *maxNumberOfQueries) {
       auto queryRing = shard->queryRing.lock();
       for (const auto& entry : *queryRing) {
-        addRingEntryToList(logger, now, queries, entry);
-        numberOfQueries++;
-        if (maxNumberOfQueries && numberOfQueries >= *maxNumberOfQueries) {
-          break;
+        if (addRingEntryToList(logger, now, queries, entry)) {
+          numberOfQueries++;
+          if (maxNumberOfQueries && numberOfQueries >= *maxNumberOfQueries) {
+            break;
+          }
         }
       }
     }
     if (!maxNumberOfResponses || numberOfResponses < *maxNumberOfResponses) {
       auto responseRing = shard->respRing.lock();
       for (const auto& entry : *responseRing) {
-        addRingEntryToList(logger, now, responses, entry);
-        numberOfResponses++;
-        if (maxNumberOfResponses && numberOfResponses >= *maxNumberOfResponses) {
-          break;
+        if (addRingEntryToList(logger, now, responses, entry)) {
+          numberOfResponses++;
+          if (maxNumberOfResponses && numberOfResponses >= *maxNumberOfResponses) {
+            break;
+          }
         }
       }
     }
