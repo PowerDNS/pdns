@@ -1687,7 +1687,7 @@ static void handleCacheManagement(const YaHTTP::Request& req, YaHTTP::Response& 
 #endif /* DISABLE_WEB_CACHE_MANAGEMENT */
 
 template <typename T>
-static void addRingEntryToList(const struct timespec& now, Json::array& list, const T& entry)
+static bool addRingEntryToList(const struct timespec& now, Json::array& list, const T& entry)
 {
   constexpr bool response = std::is_same_v<T, Rings::Response>;
   try {
@@ -1717,10 +1717,12 @@ static void addRingEntryToList(const struct timespec& now, Json::array& list, co
       tmp.emplace("backend", server != "0.0.0.0:0" ? std::move(server) : "Cache");
     }
     list.emplace_back(std::move(tmp));
+    return true;
   }
   catch (const std::exception& exp) {
     vinfolog("Error processing ring entry for metrics: %s", exp.what());
   }
+  return false;
 }
 
 static void handleRings(const YaHTTP::Request& req, YaHTTP::Response& resp)
@@ -1764,20 +1766,22 @@ static void handleRings(const YaHTTP::Request& req, YaHTTP::Response& resp)
     if (!maxNumberOfQueries || numberOfQueries < *maxNumberOfQueries) {
       auto queryRing = shard->queryRing.lock();
       for (const auto& entry : *queryRing) {
-        addRingEntryToList(now, queries, entry);
-        numberOfQueries++;
-        if (maxNumberOfQueries && numberOfQueries >= *maxNumberOfQueries) {
-          break;
+        if (addRingEntryToList(now, queries, entry)) {
+          numberOfQueries++;
+          if (maxNumberOfQueries && numberOfQueries >= *maxNumberOfQueries) {
+            break;
+          }
         }
       }
     }
     if (!maxNumberOfResponses || numberOfResponses < *maxNumberOfResponses) {
       auto responseRing = shard->respRing.lock();
       for (const auto& entry : *responseRing) {
-        addRingEntryToList(now, responses, entry);
-        numberOfResponses++;
-        if (maxNumberOfResponses && numberOfResponses >= *maxNumberOfResponses) {
-          break;
+        if (addRingEntryToList(now, responses, entry)) {
+          numberOfResponses++;
+          if (maxNumberOfResponses && numberOfResponses >= *maxNumberOfResponses) {
+            break;
+          }
         }
       }
     }
