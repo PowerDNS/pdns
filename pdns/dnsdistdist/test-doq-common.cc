@@ -97,7 +97,7 @@ BOOST_AUTO_TEST_CASE(test_retryTokens)
       /* too small token */
       PacketBuffer smallToken;
       dnsdist::doq::fillRandom(smallToken, token1.size() - 1U);
-      auto validated = dnsdist::doq::validateToken(retryTokenKey2, smallToken, addr1, now);
+      auto validated = dnsdist::doq::validateToken(retryTokenKey1, smallToken, addr1, now);
       // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
       BOOST_REQUIRE(!validated.has_value());
     }
@@ -105,7 +105,7 @@ BOOST_AUTO_TEST_CASE(test_retryTokens)
       /* corrupted token */
       auto corruptedToken = token1;
       corruptedToken.at(0) ^= 1U;
-      auto validated = dnsdist::doq::validateToken(retryTokenKey2, corruptedToken, addr1, now);
+      auto validated = dnsdist::doq::validateToken(retryTokenKey1, corruptedToken, addr1, now);
       BOOST_REQUIRE(!validated.has_value());
     }
     {
@@ -120,7 +120,7 @@ BOOST_AUTO_TEST_CASE(test_retryTokens)
     }
     {
       /* expired */
-      auto validated = dnsdist::doq::validateToken(retryTokenKey1, token1, addr2, now + 61U);
+      auto validated = dnsdist::doq::validateToken(retryTokenKey1, token1, addr1, now + 61U);
       BOOST_REQUIRE(!validated.has_value());
     }
   }
@@ -145,7 +145,7 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
     /* exact same values */
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto resetToken2 = dnsdist::doq::computeResetToken(resetKey1, *dcid1);
-    BOOST_REQUIRE(resetToken1.has_value());
+    BOOST_REQUIRE(resetToken2.has_value());
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkPBEqual(resetToken1.value(), resetToken2.value());
   }
@@ -154,7 +154,7 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
     /* different connection ID */
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto resetToken2 = dnsdist::doq::computeResetToken(resetKey1, *dcid2);
-    BOOST_REQUIRE(resetToken1.has_value());
+    BOOST_REQUIRE(resetToken2.has_value());
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkPBNotEqual(resetToken1.value(), resetToken2.value());
   }
@@ -163,7 +163,7 @@ BOOST_AUTO_TEST_CASE(test_resetTokens)
     /* different key */
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     auto resetToken2 = dnsdist::doq::computeResetToken(resetKey2, *dcid1);
-    BOOST_REQUIRE(resetToken1.has_value());
+    BOOST_REQUIRE(resetToken2.has_value());
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): we required it before
     checkPBNotEqual(resetToken1.value(), resetToken2.value());
   }
