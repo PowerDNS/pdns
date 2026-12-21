@@ -216,7 +216,6 @@ bool getStatelessResetPacket(const PacketBuffer& resetKey, const PacketBuffer& s
 {
   auto resetToken = computeResetToken(resetKey, serverConnID);
   if (!resetToken.has_value() || resetToken.value().size() != dnsdist::doq::s_resetTokenBytes) {
-    DEBUGLOG("invalid reset token size " << resetToken.value().size());
     return false;
   }
 
