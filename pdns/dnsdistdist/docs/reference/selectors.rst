@@ -44,7 +44,7 @@ Selectors can be combined via :func:`AndRule`, :func:`OrRule` and :func:`NotRule
 
   Matches queries or responses with the specified ``rcode``.
   ``rcode`` can be specified as an integer or as one of the built-in :ref:`DNSRCode`.
-  The full 16bit RCode will be matched. If no EDNS OPT RR is present, the upper 12 bits are treated as 0.
+  The full 12-bit extended rcode will be matched. If no EDNS OPT RR is present, the upper 8 bits are treated as 0.
 
   :param int rcode: The RCODE to match on
 
