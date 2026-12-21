@@ -62,11 +62,35 @@ def get_pulp_output_attribute(output, attribute):
         sys.exit(1)
 
 
-def get_pulp_repository_href(repo_name, repo_type):
-    cmd = f"{repo_type} repository show --name {repo_name}"
-    repository = run_pulp_cmd(cmd)
-    repository_href = get_pulp_output_attribute(repository, "pulp_href")
-    return repository_href
+def get_pulp_repository(repo_name, repo_type):
+    """
+    Returns repository JSON data requested via API
+    """
+
+    api_types = {
+        "file": "file/file",
+        "deb": "deb/apt",
+        "rpm": "rpm/rpm"
+    }
+
+    url = PULP_API_URL + f"/pulp/api/v3/repositories/{api_types[repo_type]}/"
+    params_json = {"name": repo_name}
+
+    try:
+        res = requests.get(
+            url, auth=PULP_API_AUTH, headers=PULP_API_HEADERS, params=params_json
+        )
+        res.raise_for_status()
+    except requests.exceptions.HTTPError as e:
+        print(f"::error::Error fetching repository {repo_name}: {e.response.text}")
+        sys.exit(1)
+
+    # there should be only one repository with repo_name of repo_type
+    if res.json().get("count") != 1:
+        print(f"::error::Repository {repo_name} of type {repo_type} not found")
+        sys.exit(1)
+
+    return res.json().get("results")[0]
 
 
 def create_deb_release_content(content_type, payload_json):
@@ -96,9 +120,9 @@ def get_deb_release_content_href(content_type, params_json):
         print(f"::error::Error fetching {content_type}: {e.response.text}")
         sys.exit(1)
 
-    if res.json().get('count') > 0:
+    if res.json().get("count") > 0:
         # return first result only
-        return res.json().get('results')[0]['pulp_href']
+        return res.json().get("results")[0]["pulp_href"]
     else:
         return False
 
@@ -140,7 +164,8 @@ def pulp_create_publication(repo_name, repo_type):
 def pulp_repository_modify(repository_href, add_content_units):
     """
     This function updates a repository in Pulp by calling the modify API and
-    passing as arguments the list of content units to be added
+    passing as arguments the list of content units to be added and "overwrite" set to False
+    so a new upload attempt of the same file does not modify the object in Pulp
     """
 
     modify_repository_url = PULP_API_URL + repository_href + "modify/"
@@ -150,7 +175,7 @@ def pulp_repository_modify(repository_href, add_content_units):
             modify_repository_url,
             auth=PULP_API_AUTH,
             headers=PULP_API_HEADERS,
-            json={"add_content_units": add_content_units},
+            json={"add_content_units": add_content_units, "overwrite": False},
         )
         res.raise_for_status()
     except requests.exceptions.HTTPError as e:
@@ -160,17 +185,16 @@ def pulp_repository_modify(repository_href, add_content_units):
     task_href = res.json().get("task")
     if not is_pulp_task_completed(task_href):
         print(
-            f"::error::Error adding content to repository {repository_href}. Task {task_href} timeout"
+            f"::error::Error adding content to repository {repository_href}. Task: {task_href}"
         )
         sys.exit(1)
 
 def pulp_upload_rpm_packages_by_folder(repo_names, source):
-
+    """
+    All packages located in "source" are uploaded as a Content object without indicating a repository
+    Packages are assigned to one or more rpm repositories defined in "repo_names"
+    """
     repo_names = list(dict.fromkeys(repo_names))
-    # repository where the packages will be uploaded to
-    repo_name = repo_names[0]
-    # additional repositories that will also have the same packages associated
-    additional_repos = repo_names[1:]
     content_hrefs = []
 
     for root, dirs, files in os.walk(source):
@@ -178,7 +202,7 @@ def pulp_upload_rpm_packages_by_folder(repo_names, source):
             if file.endswith(".rpm"):
                 full_path = os.path.join(root, file)
                 # Set chunk size to 500MB to avoid creating an "upload" instead of a file. Required for signing RPMs.
-                cmd = f"rpm content -t package upload --file {full_path} --repository {repo_name} --no-publish --chunk-size 500MB"
+                cmd = f"rpm content -t package upload --file {full_path} --chunk-size 500MB"
                 content = run_pulp_cmd(cmd)
 
                 # Check that chunk size was not exceeded so a package object is returned instead of a content object
@@ -196,9 +220,29 @@ def pulp_upload_rpm_packages_by_folder(repo_names, source):
         print(f"::error::No rpm packages found in {source}")
         sys.exit(1)
 
-    for repo in additional_repos:
-        repository_href = get_pulp_repository_href(repo, "rpm")
+    for repo in repo_names:
+        repository = get_pulp_repository(repo, "rpm")
+        repository_href = repository.get("pulp_href")
         pulp_repository_modify(repository_href, content_hrefs)
+
+
+def get_pulp_task(task_href):
+    """
+    Returns task JSON data requested via API
+    """
+
+    url = PULP_API_URL + task_href
+
+    try:
+        res = requests.get(
+            url, auth=PULP_API_AUTH, headers=PULP_API_HEADERS
+        )
+        res.raise_for_status()
+    except requests.exceptions.HTTPError as e:
+        print(f"::error::Error fetching task {task_href}: {e.response.text}")
+        sys.exit(1)
+
+    return res.json()
 
 
 def is_pulp_task_completed(task_href):
@@ -216,16 +260,15 @@ def is_pulp_task_completed(task_href):
     target_time = time.monotonic() + max_wait_time
 
     while True:
-        cmd = f"task show --href {task_href}"
-        task = run_pulp_cmd(cmd)
-        task_state = get_pulp_output_attribute(task, "state")
+        task = get_pulp_task(task_href)
+        task_state = task.get("state")
 
         if task_state == "completed":
             return True
 
         # Exit if the task is not completed and is no longer in progress
         if task_state not in task_state_in_progress:
-            task_error = get_pulp_output_attribute(task, "error")
+            task_error = task.get("error")
             print(f"::error::Task {task_href} is in state {task_state}: {task_error}")
             return False
 
@@ -248,9 +291,8 @@ def get_pulp_task_result(task_href):
         )
         sys.exit(1)
 
-    cmd = f"task show --href {task_href}"
-    task = run_pulp_cmd(cmd)
-    task_result = get_pulp_output_attribute(task, "result")
+    task = get_pulp_task(task_href)
+    task_result = task.get("result")
 
     return task_result
 
@@ -290,7 +332,7 @@ def pulp_upload_deb_packages_by_folder(repo_name, distribution_name, source):
                 if not rc_href:
                     res_rc = create_deb_release_content("release_components", rc_data)
                     # The result of creating a release_component is not the actual object but a task_href
-                    task_href = res_rc.get('task')
+                    task_href = res_rc.get("task")
                     rc = get_pulp_task_result(task_href)
                     rc_href = rc.get("pulp_href").strip()
 
@@ -305,7 +347,7 @@ def pulp_upload_deb_packages_by_folder(repo_name, distribution_name, source):
                 if not ra_href:
                     res_ra = create_deb_release_content("release_architectures", ra_data)
                     # The result of creating a release_architecture is not the actual object but a task_href
-                    task_href = res_ra.get('task')
+                    task_href = res_ra.get("task")
                     ra = get_pulp_task_result(task_href)
                     ra_href = ra.get("pulp_href").strip()
 
@@ -327,7 +369,8 @@ def pulp_upload_deb_packages_by_folder(repo_name, distribution_name, source):
                 package_release_components.append(prc_href)
 
     # Add all upload packages to the repository
-    repository_href = get_pulp_repository_href(repo_name, "deb")
+    repository = get_pulp_repository(repo_name, "deb")
+    repository_href = repository.get("pulp_href")
 
     pulp_repository_modify(
         repository_href,
