@@ -87,7 +87,12 @@ static LuaArray<std::vector<boost::variant<string, double>>> getGenResponses(uin
       rest += rcEntry.first;
     }
     else {
-      ret.emplace_back(count++, std::vector<boost::variant<string, double>>{rcEntry.second.toString(), rcEntry.first, 100.0 * rcEntry.first / total});
+      try {
+        ret.emplace_back(count++, std::vector<boost::variant<string, double>>{rcEntry.second.toLogStringTrailingDot(), rcEntry.first, 100.0 * rcEntry.first / total});
+      }
+      catch (const std::exception& exp) {
+        ;
+      }
     }
   }
 
@@ -145,7 +150,13 @@ static void statNodeRespRing(statvisitor_t visitor, uint64_t seconds)
       }
 
       const bool hit = entry.isACacheHit();
-      root.submit(entry.name, ((entry.dh.rcode == 0 && entry.usec == std::numeric_limits<uint32_t>::max()) ? -1 : entry.dh.rcode), entry.size, hit, std::nullopt, g_rings.getSamplingRate());
+      try {
+        root.submit(entry.name, ((entry.dh.rcode == 0 && entry.usec == std::numeric_limits<uint32_t>::max()) ? -1 : entry.dh.rcode), entry.size, hit, std::nullopt, g_rings.getSamplingRate());
+      }
+      catch (const std::exception& exp) {
+        SLOG(warnlog("Error processing response ring entry with name %s: %s", entry.name.toLogString(), exp.what()),
+             dnsdist::logging::getTopLogger(__func__)->error(Logr::Warning, exp.what(), "Error processing ring entry", "name", Logging::Loggable(entry.name)));
+      }
     }
   }
 
@@ -166,11 +177,16 @@ static LuaArray<LuaAssociativeTable<std::string>> getRespRing(std::optional<int>
       if (rcode && (rcode.value() != entry.dh.rcode)) {
         continue;
       }
-      entry_t newEntry;
-      newEntry["qname"] = entry.name.toString();
-      newEntry["rcode"] = std::to_string(entry.dh.rcode);
-      ret.emplace_back(count, std::move(newEntry));
-      count++;
+      try {
+        entry_t newEntry;
+        newEntry["qname"] = entry.name.toLogStringTrailingDot();
+        newEntry["rcode"] = std::to_string(entry.dh.rcode);
+        ret.emplace_back(count, std::move(newEntry));
+        count++;
+      }
+      catch (const std::exception&) {
+        ;
+      }
     }
   }
 
@@ -310,6 +326,7 @@ static std::optional<GrepQParams> parseGrepQParams(const LuaTypeOrArrayOf<std::s
     }
     catch (...) {
       /* that's OK, let's try something else */
+      ;
     }
 
     if (boost::ends_with(filter, "ms")) {
@@ -321,6 +338,7 @@ static std::optional<GrepQParams> parseGrepQParams(const LuaTypeOrArrayOf<std::s
       }
       catch (...) {
         /* that's OK, let's try to parse as a DNS name */
+        ;
       }
     }
 
@@ -471,7 +489,12 @@ void setupLuaInspection(LuaContext& luaCtx)
         rest += entry.first;
       }
       else {
-        ret.insert({count++, {entry.second.toString(), entry.first, 100.0 * entry.first / total}});
+        try {
+          ret.insert({count++, {entry.second.toLogStringTrailingDot(), entry.first, 100.0 * entry.first / total}});
+        }
+        catch (const std::exception& exp) {
+          ;
+        }
       }
     }
 
@@ -503,12 +526,17 @@ void setupLuaInspection(LuaContext& luaCtx)
     ret.reserve(totalEntries);
     for (const auto& ring : rings) {
       for (const auto& entry : ring) {
-        decltype(ret)::value_type item;
-        item["name"] = entry.name.toString();
-        item["qtype"] = entry.qtype;
-        item["rcode"] = entry.dh.rcode;
-        item["usec"] = entry.usec;
-        ret.push_back(std::move(item));
+        try {
+          decltype(ret)::value_type item;
+          item["name"] = entry.name.toLogStringTrailingDot();
+          item["qtype"] = entry.qtype;
+          item["rcode"] = entry.dh.rcode;
+          item["usec"] = entry.usec;
+          ret.push_back(std::move(item));
+        }
+        catch (const std::exception&) {
+          ;
+        }
       }
     }
     return ret;
@@ -607,18 +635,23 @@ void setupLuaInspection(LuaContext& luaCtx)
 
     if (!params.msec) {
       for (const auto& entry : queries) {
-        if (!ringEntryMatches(params, entry)) {
-          continue;
-        }
-        QType qtype(entry.qtype);
-        std::string extra;
-        if (entry.dh.opcode != 0) {
-          extra = " (" + Opcode::to_s(entry.dh.opcode) + ")";
-        }
-        out.emplace(entry.when, (fmt % DiffTime(now, entry.when) % entry.requestor.toStringWithPort() % dnsdist::Protocol(entry.protocol).toString() % "" % htons(entry.dh.id) % entry.name.toString() % qtype.toString() % "" % (entry.dh.tc != 0 ? "TC" : "") % (entry.dh.rd != 0 ? "RD" : "") % (entry.dh.aa != 0 ? "AA" : "") % ("Question" + extra)).str());
+        try {
+          if (!ringEntryMatches(params, entry)) {
+            continue;
+          }
+          QType qtype(entry.qtype);
+          std::string extra;
+          if (entry.dh.opcode != 0) {
+            extra = " (" + Opcode::to_s(entry.dh.opcode) + ")";
+          }
+          out.emplace(entry.when, (fmt % DiffTime(now, entry.when) % entry.requestor.toStringWithPort() % dnsdist::Protocol(entry.protocol).toString() % "" % htons(entry.dh.id) % entry.name.toLogStringTrailingDot() % qtype.toString() % "" % (entry.dh.tc != 0 ? "TC" : "") % (entry.dh.rd != 0 ? "RD" : "") % (entry.dh.aa != 0 ? "AA" : "") % ("Question" + extra)).str());
 
-        if (limit && *limit == ++num) {
-          break;
+          if (limit && *limit == ++num) {
+            break;
+          }
+        }
+        catch (const std::exception& exp) {
+          ;
         }
       }
     }
@@ -626,32 +659,37 @@ void setupLuaInspection(LuaContext& luaCtx)
 
     string extra;
     for (const auto& entry : responses) {
-      if (!ringEntryMatches(params, entry)) {
-        continue;
-      }
-      QType qtype(entry.qtype);
-      if (entry.dh.rcode == 0) {
-        extra = ". " + std::to_string(htons(entry.dh.ancount)) + " answers";
-      }
-      else {
-        extra.clear();
-      }
+      try {
+        if (!ringEntryMatches(params, entry)) {
+          continue;
+        }
+        QType qtype(entry.qtype);
+        if (entry.dh.rcode == 0) {
+          extra = ". " + std::to_string(htons(entry.dh.ancount)) + " answers";
+        }
+        else {
+          extra.clear();
+        }
 
-      std::string server = entry.ds.toStringWithPort();
-      std::string protocol = dnsdist::Protocol(entry.protocol).toString();
-      if (server == "0.0.0.0:0") {
-        server = "Cache";
-        protocol = "-";
-      }
-      if (entry.usec != std::numeric_limits<decltype(entry.usec)>::max()) {
-        out.emplace(entry.when, (fmt % DiffTime(now, entry.when) % entry.requestor.toStringWithPort() % protocol % server % htons(entry.dh.id) % entry.name.toString() % qtype.toString() % (entry.usec / 1000.0) % (entry.dh.tc != 0 ? "TC" : "") % (entry.dh.rd != 0 ? "RD" : "") % (entry.dh.aa != 0 ? "AA" : "") % (RCode::to_s(entry.dh.rcode) + extra)).str());
-      }
-      else {
-        out.emplace(entry.when, (fmt % DiffTime(now, entry.when) % entry.requestor.toStringWithPort() % protocol % server % htons(entry.dh.id) % entry.name.toString() % qtype.toString() % "T.O" % (entry.dh.tc != 0 ? "TC" : "") % (entry.dh.rd != 0 ? "RD" : "") % (entry.dh.aa != 0 ? "AA" : "") % (RCode::to_s(entry.dh.rcode) + extra)).str());
-      }
+        std::string server = entry.ds.toStringWithPort();
+        std::string protocol = dnsdist::Protocol(entry.protocol).toString();
+        if (server == "0.0.0.0:0") {
+          server = "Cache";
+          protocol = "-";
+        }
+        if (entry.usec != std::numeric_limits<decltype(entry.usec)>::max()) {
+          out.emplace(entry.when, (fmt % DiffTime(now, entry.when) % entry.requestor.toStringWithPort() % protocol % server % htons(entry.dh.id) % entry.name.toLogStringTrailingDot() % qtype.toString() % (entry.usec / 1000.0) % (entry.dh.tc != 0 ? "TC" : "") % (entry.dh.rd != 0 ? "RD" : "") % (entry.dh.aa != 0 ? "AA" : "") % (RCode::to_s(entry.dh.rcode) + extra)).str());
+        }
+        else {
+          out.emplace(entry.when, (fmt % DiffTime(now, entry.when) % entry.requestor.toStringWithPort() % protocol % server % htons(entry.dh.id) % entry.name.toLogStringTrailingDot() % qtype.toString() % "T.O" % (entry.dh.tc != 0 ? "TC" : "") % (entry.dh.rd != 0 ? "RD" : "") % (entry.dh.aa != 0 ? "AA" : "") % (RCode::to_s(entry.dh.rcode) + extra)).str());
+        }
 
-      if (limit && *limit == ++num) {
-        break;
+        if (limit && *limit == ++num) {
+          break;
+        }
+      }
+      catch (const std::exception& exp) {
+        ;
       }
     }
 
