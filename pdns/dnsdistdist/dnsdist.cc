@@ -612,7 +612,7 @@ void handleResponseSent(const InternalQueryState& ids, int udiff, const ComboAdd
 
 void handleResponseSent(const DNSName& qname, const QType& qtype, int udiff, const ComboAddress& client, const ComboAddress& backend, unsigned int size, const dnsheader& cleartextDH, dnsdist::Protocol outgoingProtocol, dnsdist::Protocol incomingProtocol, bool fromBackend)
 {
-  if (g_rings.shouldRecordResponses()) {
+  if (!qname.empty() && g_rings.shouldRecordResponses()) {
     timespec now{};
     gettime(&now);
     g_rings.insertResponse(now, client, qname, qtype, static_cast<unsigned int>(udiff), size, cleartextDH, backend, outgoingProtocol);
