@@ -9,6 +9,7 @@ These are all the functions, objects and methods related to :doc:`../advanced/xs
 
   .. versionchanged:: 2.2.0
     Added the ``forceGeneric`` option.
+    The ``xskMapPath`` option used to take the path of a specific map used to communicate with the kernel space XDP program, usually ``/sys/fs/bpf/dnsdist/xskmap`` and now takes the path of the directory where all BPF maps are located.
 
   This function creates a new :class:`XskSocket` object, tied to a network interface and queue, to accept ``XSK`` / ``AF_XDP`` packet from the Linux kernel. The returned object can be passed as a parameter to :func:`addLocal` to use XSK for ``UDP`` packets between clients and dnsdist. It can also be passed to ``newServer`` to use XSK for ``UDP`` packets between dnsdist a backend.
 
@@ -20,7 +21,7 @@ These are all the functions, objects and methods related to :doc:`../advanced/xs
   * ``frameNums``: int - The number of ``UMEM`` frames to allocate for this socket. More frames mean that a higher number of packets can be processed at the same time. 65535 is a good choice for maximum performance.
   * ``ifName``: str - The name of the network interface this object will be tied to.
   * ``NIC_queue_id``: int - The queue of the network interface this object will be tied to.
-  * ``xskMapPath``: str - The path of the BPF map used to communicate with the kernel space XDP program, usually ``/sys/fs/bpf/dnsdist/xskmap``.
+  * ``xskMapPath``: str - The path of the directory where the BPF maps used to communicate with the kernel space XDP program are located, usually ``/sys/fs/bpf/dnsdist/``.
 
 .. class:: XskSocket
 

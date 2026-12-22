@@ -994,7 +994,7 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
     uint32_t queue_id{};
     uint32_t frameNums{65536};
     std::string ifName;
-    std::string path("/sys/fs/bpf/dnsdist/xskmap");
+    std::string path;
     bool forceGeneric{false};
     if (opts.count("ifName") == 1) {
       ifName = boost::get<std::string>(opts.at("ifName"));
