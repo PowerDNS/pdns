@@ -363,7 +363,7 @@ pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& d
   }
 
   uint32_t flags = forceGeneric ? XDP_FLAGS_SKB_MODE : 0U;
-  auto ret = bpf_xdp_attach(itfIndex, desc.getHandle(), flags, nullptr);
+  auto ret = bpf_xdp_attach(static_cast<int>(itfIndex), desc.getHandle(), flags, nullptr);
   if (ret != 0) {
     return pdns::unexpected<std::string>("Unable to attach the XSK program to the network interface named: '" + itfName + "': " + stringerror());
   }
