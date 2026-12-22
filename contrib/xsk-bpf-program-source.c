@@ -31,7 +31,7 @@ struct {
   __uint(pinning, LIBBPF_PIN_BY_NAME);
 } addr4 SEC(".maps");
 
-// /sys/fs/bpf/dnsdist/addrv6
+// /sys/fs/bpf/dnsdist/addr6
 struct {
   __uint(type, BPF_MAP_TYPE_HASH);
   __uint(max_entries, DDIST_MAPS_SIZE);
