@@ -76,7 +76,6 @@ struct BPFProgramData
 
 /* Loads a BPF program in kernel space via libbpf, creating and pinning maps if needed. */
 pdns::expected<BPFProgramData, std::string> loadProgramWithMaps(ProgramType type, const void* content, size_t contentSize, const std::string& mapPinningPath);
-
 #if defined(HAVE_XSK)
 pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& desc, const std::string& itfName, bool forceGeneric);
 #endif /* HAVE_XSK */
