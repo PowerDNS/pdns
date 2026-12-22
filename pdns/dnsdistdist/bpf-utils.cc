@@ -330,7 +330,8 @@ pdns::expected<BPFProgramData, std::string> loadProgramWithMaps(ProgramType type
 
   bpf_program* program = nullptr;
   bpf_program* mainProgram = nullptr;
-  bpf_object__for_each_program(program, obj.get()) {
+  bpf_object__for_each_program(program, obj.get())
+  {
     bpf_program__set_type(program, programType.value());
     if (mainProgram == nullptr) {
       mainProgram = program;
