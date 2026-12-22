@@ -296,8 +296,8 @@ BPFFilter::BPFFilter(std::unordered_map<std::string, MapConfiguration>& configs,
     }
     d_mainfilter = std::move(program.value());
 
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
     program = dnsdist::bpf::loadProgramWithoutMaps(dnsdist::bpf::ProgramType::SocketFilter,
+                                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
                                                    qname_filter,
                                                    sizeof(qname_filter));
 
