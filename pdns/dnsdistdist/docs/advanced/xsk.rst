@@ -18,7 +18,33 @@ Since 1.9.0, :program:`dnsdist` can use `AF_XDP <https://www.kernel.org/doc/html
   - IP options in incoming packets are not supported
 
 The way ``AF_XDP`` works is that :program:`dnsdist` allocates a number of frames in a memory area called a ``UMEM``, which is accessible both by the program, in userspace, and by the kernel. Using in-memory ring buffers, the receive (``RX``), transmit (``TX``), completion (``cq``) and fill (``fq``) rings, the kernel can very efficiently pass raw incoming packets to :program:`dnsdist`, which can in return pass raw outgoing packets to the kernel.
-In addition to these, an ``eBPF`` ``XDP`` program needs to be loaded to decide which packets to distribute via the ``AF_XDP`` socket (and to which, as there are usually more than one). This program uses a ``BPF`` map of type ``XSKMAP`` (located at ``/sys/fs/bpf/dnsdist/xskmap`` by default) that is populated by :program:`dnsdist` at startup to locate the ``AF_XDP`` socket to use. :program:`dnsdist` also sets up two additional ``BPF`` maps (located at ``/sys/fs/bpf/dnsdist/xsk-destinations-v4`` and ``/sys/fs/bpf/dnsdist/xsk-destinations-v6``) to let the ``XDP`` program know which IP destinations are to be routed to the ``AF_XDP`` sockets and which are to be passed to the regular network stack (health-checks queries and responses, for example). A ready-to-use `XDP program <https://github.com/PowerDNS/pdns/blob/master/contrib/xdp.py>`_ can be found in the ``contrib`` directory of the PowerDNS Git repository::
+In addition to these, an ``eBPF`` ``XDP`` program needs to be loaded to decide which packets to distribute via the ``AF_XDP`` socket (and to which, as there are usually more than one). This program uses a ``BPF`` map of type ``XSKMAP`` (located at ``/sys/fs/bpf/dnsdist/xskmap`` by default) that is populated by :program:`dnsdist` at startup to locate the ``AF_XDP`` socket to use. :program:`dnsdist` also sets up two additional ``BPF`` maps (located at ``/sys/fs/bpf/dnsdist/xskdests4`` and ``/sys/fs/bpf/dnsdist/xskdests6`` since 2.2.0, ``/sys/fs/bpf/dnsdist/xsk-destinations-v4`` and ``/sys/fs/bpf/dnsdist/xsk-destinations-v6`` before that) to let the ``XDP`` program know which IP destinations are to be routed to the ``AF_XDP`` sockets and which are to be passed to the regular network stack (health-checks queries and responses, for example).
+
+Setup
+-----
+
+Since 2.2.0
+^^^^^^^^^^^
+
+Since 2.2.0, :program:`dnsdist` loads the XDP program and attaches it to the network interface configured via :func:`newXsk`, for example:
+
+.. code-block:: lua
+
+  xsk = newXsk({ifName="enp1s0", NIC_queue_id=0, frameNums=65536"})
+
+This ties the new object to the first receive queue on ``enp1s0``, allocating 65536 frames.
+
+Then we can tell :program:`dnsdist` to listen for ``AF_XDP`` packets to ``192.0.2.1:53``, in addition to packets coming via the regular network stack:
+
+.. code-block:: lua
+
+  addLocal("192.0.2.1:53", {xskSocket=xsk})
+
+
+Before 2.2.0
+^^^^^^^^^^^^
+
+Before 2.2.0 an external helper was needed to do that, and a ready-to-use `XDP program <https://github.com/PowerDNS/pdns/blob/master/contrib/xdp.py>`_ could be found in the ``contrib`` directory of the PowerDNS Git repository::
 
   $ python xdp.py --xsk --interface eth0
 
@@ -35,6 +61,9 @@ Then we can tell :program:`dnsdist` to listen for ``AF_XDP`` packets to ``192.0.
 .. code-block:: lua
 
   addLocal("192.0.2.1:53", {xskSocket=xsk})
+
+Network queues
+--------------
 
 In practice most high-speed (>= 10 Gbps) network interfaces support multiple queues to offer better performance, so we need to allocate one :class:`XskSocket` per queue. We can retrieve the number of queues for a given interface via::
 
@@ -56,7 +85,7 @@ The ``Combined`` lines tell us that the interface supports 8 queues, so we can d
 .. code-block:: lua
 
   for i=1,8 do
-    xsk = newXsk({ifName="enp1s0", NIC_queue_id=i-1, frameNums=65536, xskMapPath="/sys/fs/bpf/dnsdist/xskmap"})
+    xsk = newXsk({ifName="enp1s0", NIC_queue_id=i-1, frameNums=65536})
     addLocal("192.0.2.1:53", {xskSocket=xsk, reusePort=true})
   end
 
@@ -68,7 +97,7 @@ We can instructs :program:`dnsdist` to use ``AF_XDP`` to send and receive UDP pa
 
   local sockets = {}
   for i=1,8 do
-    xsk = newXsk({ifName="enp1s0", NIC_queue_id=i-1, frameNums=65536, xskMapPath="/sys/fs/bpf/dnsdist/xskmap"})
+    xsk = newXsk({ifName="enp1s0", NIC_queue_id=i-1, frameNums=65536})
     table.insert(sockets, xsk)
     addLocal("192.0.2.1:53", {xskSocket=xsk, reusePort=true})
   end

@@ -2471,11 +2471,11 @@ timed_ip_set:
       description: "The name of this set"
 
 xsk:
-  description: "An ``XSK`` / ``AF_XDP`` sockets map"
+  description: "An ``XSK`` / ``AF_XDP`` socket object"
   parameters:
     - name: "name"
       type: "String"
-      description: "The name to give to this map"
+      description: "The name to give to this object"
     - name: "interface"
       type: "String"
       description: "The network interface to which the sockets will be associated"
@@ -2485,11 +2485,14 @@ xsk:
     - name: "frames"
       type: "u32"
       default: 65536
-      description: "The number of frames to allocate for this map"
+      description: "The number of frames to allocate for this object"
     - name: "map_path"
       type: "String"
-      default: "/sys/fs/bpf/dnsdist/xskmap"
-      descripton: "The filesystem path this map will be pinned to, which allows the external ``XDP`` program to communicate with :program:`dnsdist`"
+      default: "/sys/fs/bpf/dnsdist"
+      descripton: "The filesystem path where BPF maps will be pinned to, to allow external ``XDP`` tools to communicate with :program:`dnsdist`. The same path should be used for all XSK sockt"
+      changes:
+        - version: "2.2.0"
+          content: "This setting used to take the path of a specific map used to communicate with the kernel space XDP program, usually ``/sys/fs/bpf/dnsdist/xskmap`` and now takes the path of the directory where all BPF maps are located"
     - name: "force_generic"
       type: "bool"
       default: "false"
