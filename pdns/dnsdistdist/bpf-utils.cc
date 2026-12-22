@@ -21,7 +21,7 @@
  */
 #include "bpf-utils.hh"
 
-#if defined(HAVE_EBPF)
+#if defined(HAVE_EBPF) || defined(HAVE_XSK)
 #include <net/if.h>
 #include <sys/syscall.h>
 #include <linux/bpf.h>
@@ -373,4 +373,4 @@ pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& d
 #endif /* HAVE_XSK */
 #endif /* HAVE_LIBBPF */
 }
-#endif /* HAVE_EBPF */
+#endif /* HAVE_EBPF || HAVE_XSK */

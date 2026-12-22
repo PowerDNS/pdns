@@ -27,7 +27,7 @@
 
 struct bpf_object;
 
-#if defined(HAVE_EBPF)
+#if defined(HAVE_EBPF) || defined(HAVE_XSK)
 namespace dnsdist::bpf
 {
 enum class MapType : uint8_t
@@ -81,4 +81,4 @@ pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& d
 #endif /* HAVE_XSK */
 #endif /* HAVE_LIBBPF */
 }
-#endif /* HAVE_EBPF */
+#endif /* HAVE_EBPF || HAVE_XSK */
