@@ -147,7 +147,7 @@ def validate_pulp_content_href(content_key, upload_href, repo_names, repo_type):
       - the check is done for all target repositories where the package is planned to be added
       - if the package exists and is missing in at least one repository, then the function returns
         the already existent content_href and the upload_href is discarded
-      - if more the same content key is found different hrefs in different repositories, it should also
+      - if for the same content key is found different hrefs in different repositories, it should also
         return error and exit 1
       - if the package is not present in Pulp, upload_href is returned
     """
@@ -434,7 +434,7 @@ def pulp_upload_deb_packages_by_folder(repo_names, distribution_name, source):
 
                 # Create the release component only the first time
                 if not rc_href:
-                    # Check is a new release component needs to be created
+                    # Check if a new release component needs to be created
                     rc_data = {
                         "component": "main",
                         "distribution": distribution_name
