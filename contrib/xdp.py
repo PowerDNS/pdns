@@ -2,6 +2,7 @@
 import argparse
 import ctypes as ct
 import socket
+import sys
 
 import netaddr
 from bcc import BPF
@@ -120,6 +121,7 @@ if len(interfaces) == 0:
     interfaces = ["eth0"]
 
 if parameters.xsk:
+    print("Since DNSdist 2.2.0, this tool is no longer needed to use AF_XDP/XSK as DNSdist will automatically load the corresponding program into the kernel and attach it to the configured network interfaces.", file=sys.stderr)
     for interface in interfaces:
         print(f"Enabling XSK (AF_XDP) on {interface}..")
     cflag.append("-DUseXsk")
