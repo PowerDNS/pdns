@@ -87,6 +87,7 @@ subdir('meson' / 'doh3')                    # DNS over HTTP/3
 subdir('meson' / 'yaml-configuration')      # YAML configuration
 subdir('meson' / 'catch2')                  # Microbenchmark
 subdir('meson' / 'mmdb')                    # MMDB (MaxmindDB)
+subdir('meson' / 'plugins')
 
 if get_option('otlp').enabled() and not dep_libcurl.found()
   # OTLP is explicitly requested, but curl is not available
@@ -117,6 +118,8 @@ else
 endif
 
 subdir('dnsdist-rust-lib')
+
+subdir('plugins')
 
 common_sources += files(
   src_dir / 'bpf-filter.cc',
@@ -181,6 +184,7 @@ common_sources += files(
   src_dir / 'dnsdist-nghttp2.cc',
   src_dir / 'dnsdist-nghttp2-in.cc',
   src_dir / 'dnsdist-opentelemetry.cc',
+  src_dir / 'dnsdist-plugins.cc',
   src_dir / 'dnsdist-protobuf.cc',
   src_dir / 'dnsdist-protocols.cc',
   src_dir / 'dnsdist-proxy-protocol.cc',

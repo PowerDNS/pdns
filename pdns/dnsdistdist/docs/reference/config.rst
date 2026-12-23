@@ -2736,3 +2736,16 @@ compilation-time macro can be used to set a distributor suffix.
   Domain name from which to query security update notifications. Setting this to an empty string disables secpoll.
 
   :param string suffix: The suffix to use, default is 'secpoll.powerdns.com.'.
+
+
+Plugins
+~~~~~~~
+
+.. function:: loadPlugin(path, name)
+
+  .. versionadded:: 2.2.0
+
+  Load the shared library present at "``path``/``name``.so" into the DNSdist binary.
+
+  :param string path: The path to the directory where the plugin's shared library lives.
+  :param string name: The name of the plugin.

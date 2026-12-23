@@ -239,6 +239,8 @@ static void maintThread()
       counter = 0;
     }
 
+    dnsdist::plugins::runMaintenanceCallbacks();
+
 #ifndef DISABLE_PROTOBUF
     if (tracer != nullptr) {
       maint_closer = std::nullopt; // set the stop time by destructing the Closer
@@ -757,6 +759,8 @@ void doExitNicely(int exitCode)
     *lock = LuaContext();
 #endif
   }
+
+  dnsdist::plugins::destroyPlugins();
 
 #if defined(__SANITIZE_ADDRESS__) && defined(HAVE_LEAK_SANITIZER_INTERFACE)
   __lsan_do_leak_check();
@@ -1483,6 +1487,8 @@ int main(int argc, char** argv)
         ++tcpBindsCount;
       }
     }
+
+    dnsdist::plugins::runConfigurationDoneCallbacks();
 
     dnsdist::configuration::setImmutableConfigurationDone();
 
