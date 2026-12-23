@@ -39,12 +39,12 @@ struct PluginDescription
 {
   /* called right after registration, to ensure Lua bindings are available in the rest of configuration */
   std::function<void(LuaContext&, bool)> d_addLuaBindings;
-  /* called in the main thread when the configuration has been fully parsed,
+  /* called from the main thread after the configuration has been fully parsed,
      but before making parts of it immutable */
   std::function<std::optional<Error>()> d_configurationDone;
   /* called once per second, if set */
   std::function<void()> d_maintenance;
-  /* called when we are about to exit nicely (so it might not be called at all
+  /* called when we are about to exit gracefully (so it might not be called at all
      in some cases */
   std::function<void()> d_destroy;
 };
@@ -62,6 +62,9 @@ std::optional<Error> registerNewPlugin(const std::string& name, const PluginDesc
    configured plugins */
 std::optional<Error> loadPlugin(const std::string& path, const std::string& pluginName);
 
-/* called when we are about to exit nicely, calling the plugin's destroy function */
-void destroyPlugin(PluginContext& context) noexcept;
+void runMaintenanceCallbacks();
+void runConfigurationDoneCallbacks();
+
+/* called when we are about to exit gracefully, calling the plugins' destroy functions */
+void destroyPlugins();
 }
