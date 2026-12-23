@@ -239,6 +239,8 @@ static void maintThread()
       counter = 0;
     }
 
+    dnsdist::plugins::runMaintenanceCallbacks();
+
 #ifndef DISABLE_PROTOBUF
     if (tracer != nullptr) {
       maint_closer = std::nullopt; // set the stop time by destructing the Closer
@@ -757,6 +759,8 @@ void doExitNicely(int exitCode)
     *lock = LuaContext();
 #endif
   }
+
+  dnsdist::plugins::destroyPlugins();
 
 #if defined(__SANITIZE_ADDRESS__) && defined(HAVE_LEAK_SANITIZER_INTERFACE)
   __lsan_do_leak_check();
@@ -1484,21 +1488,7 @@ int main(int argc, char** argv)
       }
     }
 
-    {
-      const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
-      for (const auto& plugin : immutable.d_plugins) {
-        const auto& func = plugin.second.d_description.d_configurationDone;
-        if (!func) {
-          cerr<<"no config done callback for "<<plugin.first<<endl;
-          continue;
-        }
-        cerr<<"calling config done callback for "<<plugin.first<<endl;
-        auto error = func();
-        if (error.has_value()) {
-          cerr<<error.value()<<endl;
-        }
-      }
-    }
+    dnsdist::plugins::runConfigurationDoneCallbacks();
 
     dnsdist::configuration::setImmutableConfigurationDone();
 

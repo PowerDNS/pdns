@@ -35,7 +35,9 @@ std::optional<Error> registerNewPlugin(const std::string& name, const PluginDesc
       }
       entry.d_description = description;
     });
-    description.d_addLuaBindings(*(g_lua.lock()), false);
+    if (description.d_addLuaBindings) {
+      description.d_addLuaBindings(*(g_lua.lock()), false);
+    }
   }
   catch (const std::exception& exp) {
     return exp.what();
@@ -65,6 +67,61 @@ std::optional<Error> loadPlugin(const std::string& path, const std::string& plug
     return exp.what();
   }
   return std::nullopt;
+}
+
+void runMaintenanceCallbacks()
+{
+  const auto& immutableConfig = dnsdist::configuration::getImmutableConfiguration();
+  for (const auto& plugin : immutableConfig.d_plugins) {
+    const auto& name = plugin.first;
+    const auto& description = plugin.second.d_description;
+    if (!description.d_maintenance) {
+      continue;
+    }
+    try {
+      description.d_maintenance();
+    }
+    catch (const std::exception& exp) {
+      VERBOSESLOG(infolog("Exception in the maintenance callback of plugin '%s': %s", name, exp.what()),
+                  dnsdist::logging::getTopLogger("plugins")->error(Logr::Info, exp.what(), "Exception in the maintenance callback of a plugin", "pluginName", Logging::Loggable(name)));
+    }
+  }
+}
+
+void runConfigurationDoneCallbacks()
+{
+  const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
+  for (const auto& plugin : immutable.d_plugins) {
+    const auto& name = plugin.first;
+    const auto& description = plugin.second.d_description;
+    if (!description.d_configurationDone) {
+      continue;
+    }
+    auto error = description.d_configurationDone();
+    if (error.has_value()) {
+      SLOG(errlog("Error in the 'configuration done' callback of plugin '%s': %s", name, error.value()),
+           dnsdist::logging::getTopLogger("plugins")->error(Logr::Info, error.value(), "Error in the 'configuration done' callback of a plugin", "pluginName", Logging::Loggable(name)));
+    }
+  }
+}
+
+void destroyPlugins()
+{
+  const auto& immutableConfig = dnsdist::configuration::getImmutableConfiguration();
+  for (const auto& plugin : immutableConfig.d_plugins) {
+    const auto& name = plugin.first;
+    const auto& description = plugin.second.d_description;
+    if (!description.d_destroy) {
+      continue;
+    }
+    try {
+      description.d_destroy();
+    }
+    catch (const std::exception& exp) {
+      VERBOSESLOG(infolog("Exception in the destroy callback of plugin '%s': %s", name, exp.what()),
+                  dnsdist::logging::getTopLogger("plugins")->error(Logr::Info, exp.what(), "Exception in the destroy callback of a plugin", "pluginName", Logging::Loggable(name)));
+    }
+  }
 }
 
 }
