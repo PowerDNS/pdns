@@ -28,7 +28,7 @@
 
 #include <dlfcn.h>
 
-#include "ext/luawrapper/include/LuaContext.hpp"
+struct LuaContext;
 
 namespace dnsdist::plugins
 {
