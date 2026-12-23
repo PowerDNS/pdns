@@ -1133,4 +1133,12 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
   luaCtx.writeFunction("refreshRuntimeConfiguration", []() {
     dnsdist::configuration::refreshLocalRuntimeConfiguration();
   });
+
+  luaCtx.writeFunction("loadPlugin", [](const std::string& path, const std::string& pluginName) {
+    auto error = dnsdist::plugins::loadPlugin(path, pluginName);
+    if (error.has_value()) {
+      SLOG(infolog("Error loading %s plugin: %s", pluginName, error.value()),
+          dnsdist::logging::getTopLogger("plugins")->error(Logr::Error, error.value(), "Error loading plugin", "pluginName", Logging::Loggable(pluginName)));
+    }
+  });
 }
