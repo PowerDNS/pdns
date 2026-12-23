@@ -192,6 +192,4 @@ std::pair<bool, std::string> libssl_load_provider(const std::string& engineName)
 std::pair<bool, std::string> libssl_load_engine(const std::string& engineName, const std::optional<std::string>& defaultString);
 #endif /* HAVE_LIBSSL && !HAVE_TLS_PROVIDERS */
 
-bool libssl_load_ech_files([[maybe_unused]] SSL_CTX* ctx, [[maybe_unused]] const std::vector<std::string>& files);
-
 #endif /* HAVE_LIBSSL */
