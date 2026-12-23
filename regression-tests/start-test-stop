@@ -26,7 +26,6 @@ export ZONE2LDAP=${ZONE2LDAP:-$PDNS_BUILD_PATH/zone2ldap}
 export PDNSUTIL=${PDNSUTIL:-$PDNS_BUILD_PATH/pdnsutil}
 export PDNSCONTROL=${PDNSCONTROL:-$PDNS_BUILD_PATH/pdns_control}
 
-export RESOLVERIP=${RESOLVERIP:-8.8.8.8}
 export FIX_TESTS=${FIX_TESTS:-NO}
 
 ALGORITHM=${ALGORITHM:="hmac-md5"}
@@ -205,8 +204,30 @@ kill_process ()
                 fi
         fi
 
-        rm pdns*.pid
+        rm -f pdns*.pid pdns-*.conf named-alias.conf google.com
         exit $1
+}
+
+# Setup another PowerDNS instance, on the next port, to act as a responder for
+# the ALIAS expansion.
+# This is an intentionally very minimal setup.
+start_alias () {
+        cat > pdns-alias.conf << __EOF__
+module-dir=$PDNS_MODULE_PATH
+launch=bind
+bind-config=./named-alias.conf
+__EOF__
+        cat > named-alias.conf << __EOF__
+zone "google.com" { type primary; file "google.com"; };
+__EOF__
+        cat > google.com << __EOF__
+google.com. 20 IN SOA ns1.google.com. dns-admin.google.com. 42 900 900 1800 60
+google-public-dns-a.google.com. 21600 IN AAAA 2001:4860:4860::8888
+google-public-dns-a.google.com. 21600 IN A    8.8.8.8
+__EOF__
+        $RUNWRAPPER $PDNS --daemon=no \
+            --local-address=$address --local-port=$((port + 1)) \
+            --config-dir=. --config-name=alias --socket-dir=. > /dev/null &
 }
 
 if [ ! -x $PDNS ]
@@ -250,9 +271,8 @@ do
         fi
 done
 
-rm -f pdns*.pid
+rm -f pdns*.pid pdns-*.conf named-alias.conf google.com
 rm -f *_tests
-rm -f pdns-*.conf
 
 presigned=no
 both=no
@@ -281,9 +301,9 @@ pkcs11=0
 
 if [ "${context: -8}" = "-variant" ]
 then
-	subcontext=${context%-variant}
+        subcontext=${context%-variant}
 else
-	subcontext=${context}
+        subcontext=${context}
 fi
 if [ "${subcontext: -13}" = "-nsec3-optout" ]
 then
@@ -306,9 +326,13 @@ else
   skiplua=1
 fi
 
+export RESOLVERIP=${address}:$((port + 1))
+
 source backends/common
 
 start_master
+
+start_alias
 
 if [ "$skiplua" == "1" ]; then
         skipreasons="$skipreasons nolua"
