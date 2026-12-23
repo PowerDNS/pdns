@@ -25,12 +25,12 @@ LimitNOFILE=1000000
 # LimitMEMLOCK=infinity
 
 # Sandboxing
-# Note: adding CAP_SYS_ADMIN is required to use eBPF support,
+# Note: adding CAP_SYS_ADMIN is required to use eBPF support (see #14279 for why CAP_BPF is not enough on some kernels),
 # and CAP_NET_RAW to be able to set the source interface to contact a backend
 # If an AppArmor policy is in use, it might have to be updated to allow dnsdist to keep the
 # capability: adding a 'capability sys_admin,' line to the policy is usually enough.
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
-AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE @CAP_FOR_EBPF_XSK@
+AmbientCapabilities=CAP_NET_BIND_SERVICE @CAP_FOR_EBPF_XSK@
 @LockPersonality@
 NoNewPrivileges=true
 @PrivateDevices@
