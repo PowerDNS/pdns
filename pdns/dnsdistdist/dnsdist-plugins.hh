@@ -56,7 +56,8 @@ struct PluginContext
 };
 
 /* plugins should call this function when they are loaded */
-std::optional<Error> registerNewPlugin(const std::string& name, const PluginDescription& description) __attribute__ ((visibility ("default")));;
+std::optional<Error> registerNewPlugin(const std::string& name, const PluginDescription& description) __attribute__((visibility("default")));
+;
 
 /* called by DNSdist, as early as possible during configuration parsing, to load
    configured plugins */

@@ -1220,7 +1220,7 @@ static void loadPlugins(const dnsdist::rust::settings::PluginsConfiguration& plu
     auto error = dnsdist::plugins::loadPlugin(std::string(plugin.path), std::string(plugin.name));
     if (error.has_value()) {
       SLOG(infolog("Error loading %s plugin: %s", plugin.name, error.value()),
-          dnsdist::logging::getTopLogger("plugins")->error(Logr::Error, error.value(), "Error loading plugin", "pluginName", Logging::Loggable(plugin.name)));
+           dnsdist::logging::getTopLogger("plugins")->error(Logr::Error, error.value(), "Error loading plugin", "pluginName", Logging::Loggable(plugin.name)));
     }
   }
 }
