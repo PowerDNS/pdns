@@ -2489,7 +2489,7 @@ xsk:
     - name: "map_path"
       type: "String"
       default: "/sys/fs/bpf/dnsdist"
-      descripton: "The filesystem path of the directory where BPF maps will be pinned to, to allow external ``XDP`` tools to communicate with :program:`dnsdist`. The same path should be used for all XSK sockets."
+      descripton: "The filesystem path of the directory where BPF maps will be pinned to, to allow external ``XDP`` tools to communicate with :program:`dnsdist`. The same path should be used for all XSK sockets. It only makes sense to change the default value if you have several instances of dnsdist using ``XSK`` on the same host."
       changes:
         - version: "2.2.0"
           content: "This setting used to take the path of a specific map used to communicate with the kernel space XDP program, usually ``/sys/fs/bpf/dnsdist/xskmap`` and now takes the path of the directory where all BPF maps are located."
