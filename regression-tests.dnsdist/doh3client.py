@@ -273,3 +273,40 @@ def doh3_query(
     if raw_response:
         return (result, headers)
     return dns.message.from_wire(result)
+
+
+def doh3_concurrent_queries(
+    query,
+    host,
+    baseurl,
+    nb_queries,
+    timeout=2,
+    port=853,
+    verify=None,
+    server_hostname=None,
+):
+    configuration = QuicConfiguration(
+        alpn_protocols=H3_ALPN, is_client=True, server_name=server_hostname, idle_timeout=timeout
+    )
+    if verify:
+        configuration.load_verify_locations(verify)
+
+    url = baseurl
+    query = query.to_wire()
+    url = "{}?dns={}".format(baseurl, base64.urlsafe_b64encode(query).decode("UTF8").rstrip("="))
+
+    async def sendConcurrentQueries(configuration, url, nb_queries, timeout):
+        async with connect(host, port, configuration=configuration, create_protocol=HttpClient) as client:
+            return await asyncio.wait_for(asyncio.gather(*[client.get(url) for _ in range(nb_queries)]), timeout)
+
+    results = asyncio.run(sendConcurrentQueries(configuration, url, nb_queries, timeout))
+    responses = []
+    for result in results:
+        response = bytes()
+        for event in result:
+            if isinstance(event, DataReceived):
+                response += event.data
+        responses.append(response)
+    resets = [e for events in results for e in events if isinstance(e, StreamReset)]
+    statuses = [dict(e.headers).get(b":status") for events in results for e in events if isinstance(e, HeadersReceived)]
+    return (statuses, responses, resets)
