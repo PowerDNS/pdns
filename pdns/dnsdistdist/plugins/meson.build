@@ -1,6 +1,4 @@
-all_plugins = [
-  'demo',
-]
+all_plugins = get_option('plugins')
 
 foreach plugin_name: all_plugins
   plugin_dep_name = 'dep_' + plugin_name
@@ -16,3 +14,5 @@ foreach plugin_name: all_plugins
   )
 
 endforeach
+
+summary('Plugins', all_plugins, section: 'Plugins')
