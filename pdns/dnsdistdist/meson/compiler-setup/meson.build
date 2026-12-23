@@ -9,7 +9,6 @@ add_project_arguments(
   '-Wmissing-declarations',
   '-Wredundant-decls',
   '-Wno-ignored-attributes',
-  '-fvisibility=hidden',
   language: ['c', 'cpp'],
 )
 
@@ -20,3 +19,13 @@ if cxx.get_id() == 'gcc' and cxx.version().version_compare('>=8.0') and cxx.vers
   add_global_link_arguments('-lstdc++fs', language: ['c', 'cpp'])
 endif
 
+all_plugins = get_option('plugins')
+if all_plugins.length() == 0
+  # plugins need to have access to symbols that live in the main
+  # binary, so we cannot set the visibility to hidden when plugins are
+  # in use
+  add_project_arguments(
+    '-fvisibility=hidden',
+    language: ['c', 'cpp'],
+  )
+endif
