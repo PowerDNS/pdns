@@ -383,75 +383,98 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
         sock.close()
 
     @classmethod
-    def handleTCPConnection(cls, conn, fromQueue, toQueue, trailingDataResponse=False, multipleResponses=False, callback=None, partialWrite=False):
-      ignoreTrailing = trailingDataResponse is True
-      try:
-        data = conn.recv(2)
-      except Exception as err:
-        data = None
-        print(f'Error while reading query size in TCP responder thread {err=}, {type(err)=}')
-      if not data:
-        conn.close()
-        return
-
-      (datalen,) = struct.unpack("!H", data)
-      data = conn.recv(datalen)
-      forceRcode = None
-      try:
-        request = dns.message.from_wire(data, ignore_trailing=ignoreTrailing)
-      except dns.message.TrailingJunk as e:
-        if trailingDataResponse is False or forceRcode is True:
-          raise
-        print("TCP query with trailing data, synthesizing response")
-        request = dns.message.from_wire(data, ignore_trailing=True)
-        forceRcode = trailingDataResponse
-
-      if callback:
-        wire = callback(request)
-      else:
-        if request.edns > 1:
-          forceRcode = dns.rcode.BADVERS
-        response = cls._getResponse(request, fromQueue, toQueue, synthesize=forceRcode)
-        if response:
-          wire = response.to_wire(max_size=65535)
-
-      if not wire:
-        conn.close()
-        return
-      elif isinstance(wire, ResponderDropAction):
-        return
-
-      wireLen = struct.pack("!H", len(wire))
-      if partialWrite:
-        for b in wireLen:
-          conn.send(bytes([b]))
-          time.sleep(0.5)
-      else:
-        conn.send(wireLen)
-      conn.send(wire)
-
-      while multipleResponses:
-        # do not block, and stop as soon as the queue is empty, either the next response is already here or we are done
-        # otherwise we might read responses intended for the next connection
-        if fromQueue.empty():
-          break
-
-        response = fromQueue.get(False)
-        if not response:
-          break
-
-        response = copy.copy(response)
-        response.id = request.id
-        wire = response.to_wire(max_size=65535)
+    def handleTCPConnection(
+        cls,
+        conn,
+        fromQueue,
+        toQueue,
+        trailingDataResponse=False,
+        multipleResponses=False,
+        callback=None,
+        partialWrite=False,
+    ):
+        ignoreTrailing = trailingDataResponse is True
+        data = b""
         try:
-          conn.send(struct.pack("!H", len(wire)))
-          conn.send(wire)
-        except socket.error as e:
-          # some of the tests are going to close
-          # the connection on us, just deal with it
-          break
+            while len(data) < 2:
+                got = conn.recv(2 - len(data))
+                if not got:
+                    conn.close()
+                    return
+                data += got
 
-      conn.close()
+        except Exception as err:
+            print(f"Error while reading query size in TCP responder thread {err=}, {type(err)=}")
+            conn.close()
+            return
+
+        (datalen,) = struct.unpack("!H", data)
+        data = b""
+        while len(data) < datalen:
+            got = conn.recv(datalen - len(data))
+            if not got:
+                conn.close()
+                return
+            data += got
+
+        forceRcode = None
+        try:
+            request = dns.message.from_wire(data, ignore_trailing=ignoreTrailing)
+        except dns.message.TrailingJunk as e:
+            if trailingDataResponse is False or forceRcode is True:
+                raise
+            print("TCP query with trailing data, synthesizing response")
+            request = dns.message.from_wire(data, ignore_trailing=True)
+            forceRcode = trailingDataResponse
+
+        if callback:
+            wire = callback(request)
+        else:
+            if request.edns > 1:
+                forceRcode = dns.rcode.BADVERS
+            response = cls._getResponse(request, fromQueue, toQueue, synthesize=forceRcode)
+            if response:
+                wire = response.to_wire(max_size=65535)
+
+        if not wire:
+            conn.close()
+            return
+        elif isinstance(wire, ResponderDropAction):
+            return
+
+        wireLen = struct.pack("!H", len(wire))
+        if partialWrite:
+            for b in wireLen:
+                conn.send(bytes([b]))
+                time.sleep(0.5)
+        else:
+            conn.send(wireLen)
+        conn.send(wire)
+
+        while multipleResponses:
+            # do not block, and stop as soon as the queue is empty, either the next response is already here or we are done
+            # otherwise we might read responses intended for the next connection
+            if fromQueue.empty():
+                break
+
+            response = fromQueue.get(False)
+            if not response:
+                break
+
+            response = copy.copy(response)
+            response.id = request.id
+            wire = response.to_wire(max_size=65535)
+            try:
+                conn.send(struct.pack("!H", len(wire)))
+                conn.send(wire)
+            except socket.error as e:
+                # some of the tests are going to close
+                # the connection on us, just deal with it
+                break
+
+        conn.close()
+        return
+
 
     @classmethod
     def TCPResponder(
