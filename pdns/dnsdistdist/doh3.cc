@@ -413,6 +413,9 @@ void DOH3Frontend::setup()
   auto http3config = QuicheHTTP3Config(quiche_h3_config_new(), quiche_h3_config_free);
 
   d_server_config = std::make_unique<DOH3ServerConfig>(std::move(config), std::move(http3config), d_internalPipeBufferSize);
+
+  fillRandom(d_resetKey, dnsdist::doq::s_resetTokenBytes);
+  d_retryTokenKey = dnsdist::crypto::authenticated::newKey(false);
 }
 
 void DOH3Frontend::reloadCertificates()
@@ -452,28 +455,8 @@ static void sendBackDOH3Unit(DOH3UnitUniquePtr&& unit, const char* description)
 
 static std::optional<std::reference_wrapper<H3Connection>> createConnection(DOH3ServerConfig& config, const PacketBuffer& serverSideID, const PacketBuffer& originalDestinationID, const ComboAddress& localAddr, const ComboAddress& peer)
 {
+  auto quicheConn = dnsdist::doq::createQuicheConnection(config, serverSideID, originalDestinationID, peer, localAddr);
   auto quicheConfig = std::atomic_load_explicit(&config.config, std::memory_order_acquire);
-  auto quicheConn = QuicheConnection(quiche_accept(serverSideID.data(), serverSideID.size(),
-                                                   originalDestinationID.data(), originalDestinationID.size(),
-                                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-                                                   reinterpret_cast<const struct sockaddr*>(&localAddr),
-                                                   localAddr.getSocklen(),
-                                                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-                                                   reinterpret_cast<const struct sockaddr*>(&peer),
-                                                   peer.getSocklen(),
-                                                   quicheConfig.get()),
-                                     quiche_conn_free);
-
-  if (config.df && !config.df->d_quicheParams.d_keyLogFile.empty()) {
-    quiche_conn_set_keylog_path(quicheConn.get(), config.df->d_quicheParams.d_keyLogFile.c_str());
-  }
-
-#ifdef HAVE_QUICHE_CONN_SET_QLOG_PATH
-  if (config.df && !config.df->d_quicheParams.d_qLogDir.empty()) {
-    configureQLog(quicheConn, config.df->d_quicheParams.d_qLogDir, peer);
-  }
-#endif
-
   auto conn = H3Connection(peer, localAddr, std::move(quicheConfig), std::move(quicheConn), *config.clientState);
   gettimeofday(&conn.d_connectionStartTime, nullptr);
   auto pair = config.d_connections.emplace(serverSideID, std::move(conn));
@@ -1018,6 +1001,7 @@ static void handleSocketReadable(DOH3Frontend& frontend, ClientState& clientStat
       DEBUGLOG("Connection not found");
       if (type != static_cast<uint8_t>(DOQ_Packet_Types::QUIC_PACKET_TYPE_INITIAL)) {
         DEBUGLOG("Packet is not initial");
+        sendStatelessReset(sock, serverConnID, client, localAddr, buffer, clientState.local.isUnspecified(), frontend.d_resetKey);
         continue;
       }
 
@@ -1031,12 +1015,12 @@ static void handleSocketReadable(DOH3Frontend& frontend, ClientState& clientStat
       if (token_len == 0) {
         /* stateless retry */
         DEBUGLOG("No token received");
-        handleStatelessRetry(sock, clientConnID, serverConnID, client, localAddr, version, buffer, clientState.local.isUnspecified());
+        handleStatelessRetry(sock, clientConnID, serverConnID, client, localAddr, version, frontend.d_retryTokenKey, buffer, clientState.local.isUnspecified());
         continue;
       }
 
       tokenBuf.assign(token.begin(), token.begin() + token_len);
-      auto originalDestinationID = validateToken(tokenBuf, client);
+      auto originalDestinationID = validateToken(frontend.d_retryTokenKey, tokenBuf, client, time(nullptr));
       if (!originalDestinationID) {
         ++frontend.d_doh3InvalidTokensReceived;
         DEBUGLOG("Discarding invalid token");
