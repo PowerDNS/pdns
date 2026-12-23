@@ -883,6 +883,13 @@ if dep_systemd_prog.found()
     have_systemd_restrict_address_families ? 'RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX AF_XDP' : '',
   )
 
+  # we only need this capability for eBPF or XSK support
+  # (see #14279 for why CAP_BPF is not enough on some kernels at this point)
+  systemd_service_conf.set(
+    'CAP_FOR_EBPF_XSK',
+    have_ebpf or have_xsk ? 'CAP_SYS_ADMIN' : '',
+  )
+
   dnsdist_service_conf_general = configuration_data()
   dnsdist_service_conf_general.set('Description', 'DNS Loadbalancer')
   dnsdist_service_conf_general.merge_from(systemd_service_conf)
