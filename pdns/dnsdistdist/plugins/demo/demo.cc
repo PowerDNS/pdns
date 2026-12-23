@@ -30,7 +30,7 @@ struct DemoPlugin
     };
     auto error = dnsdist::plugins::registerNewPlugin("demo", demoPluginDescription);
     if (error.has_value()) {
-      std::cerr<<"Error registering the demo plugin: "<<error.value()<<std::endl;
+      std::cerr << "Error registering the demo plugin: " << error.value() << std::endl;
     }
   }
 };
