@@ -28,6 +28,8 @@
 
 #include <dlfcn.h>
 
+#include "ext/luawrapper/include/LuaContext.hpp"
+
 namespace dnsdist::plugins
 {
 using Error = std::string;
@@ -35,6 +37,8 @@ using PluginLibraryHandle = std::unique_ptr<void, decltype(&dlclose)>;
 
 struct PluginDescription
 {
+  /* called right after registration, to ensure Lua bindings are available in the rest of configuration */
+  std::function<void(LuaContext&, bool)> d_addLuaBindings;
   /* called in the main thread when the configuration has been fully parsed,
      but before making parts of it immutable */
   std::function<std::optional<Error>()> d_configurationDone;

@@ -23,6 +23,7 @@ struct DemoPlugin
   DemoPlugin() noexcept
   {
     const dnsdist::plugins::PluginDescription demoPluginDescription{
+      .d_addLuaBindings = {},
       .d_configurationDone = configurationDone,
       .d_maintenance = regularMaintenance,
       .d_destroy = unloading,
