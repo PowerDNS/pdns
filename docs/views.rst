@@ -110,6 +110,17 @@ a DNS query:
   zone in the *view*, then that zone variant will be used; otherwise,
   the regular variantless zone will be used.
 
+Security considerations
+-----------------------
+
+The use of Proxy Protocol or EDNS Client Subnet can cause the Authoritative
+server to handle a query as if originating from a different address. When views
+are used, it is advised to either disable these features, or restrict them
+to trusted sources.
+
+Refer to :ref:`setting-proxy-protocol-from` for Proxy Protocol,
+and to :ref:`setting-edns-subnet-from` for EDNS Client Subnet.
+
 Configuration tweaks
 --------------------
 

@@ -897,6 +897,10 @@ static void mainthread()
     //   edns-subnet-processing=true
     if (DNSPacket::s_doEDNSSubnetProcessing) {
       if (DNSPacket::s_ECS_ACL.empty()) {
+        if (g_views) {
+          SLOG(g_log << Logger::Warning << "Views are enabled but 'edns-subnet-from' is not set, consider tightening configuration" << endl,
+               slog->info(Logr::Warning, "Views are enabled but 'edns-subnet-from' is not set, consider tightening configuration"));
+        }
         DNSPacket::s_ECS_ACL.addMask("0.0.0.0/0");
         DNSPacket::s_ECS_ACL.addMask("::/0");
       }
