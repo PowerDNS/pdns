@@ -911,7 +911,7 @@ boilerplate_conv(TKEY,
 boilerplate_conv(URI,
                  conv.xfr16BitInt(d_priority);
                  conv.xfr16BitInt(d_weight);
-                 conv.xfrText(d_target, true, false);
+                 conv.xfrNonEmptyText(d_target, true, false);
                  )
 
 boilerplate_conv(CAA,

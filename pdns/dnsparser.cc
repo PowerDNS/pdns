@@ -687,6 +687,14 @@ string PacketReader::getText(bool multi, bool lenField)
   return ret;
 }
 
+void PacketReader::xfrNonEmptyText(string &text, bool multi, bool lenField)
+{
+  if (eof()) {
+    throw MOADNSException("text field in record should not be empty");
+  }
+  text=getText(multi, lenField);
+}
+
 string PacketReader::getUnquotedText(bool lenField, const std::string& validChars)
 {
   uint16_t stop_at{};
