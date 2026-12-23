@@ -1,11 +1,11 @@
 #!/bin/sh
-cleandig google-alias.example.com A hidettl
-cleandig google-alias.example.com AAAA hidettl
-cleandig google-alias.example.com A hidettl tcp
-cleandig google-alias.example.com AAAA hidettl tcp
+cleandig google-alias.example.com A
+cleandig google-alias.example.com AAAA
+cleandig google-alias.example.com A tcp
+cleandig google-alias.example.com AAAA tcp
 # Commented out as it causes TC set in answer in the *-both tests
-#cleandig google-alias.example.com ANY hidettl
-cleandig google-alias.example.com ANY hidettl tcp
+#cleandig google-alias.example.com ANY
+cleandig google-alias.example.com ANY tcp
 
 # Test if the NSEC bitmap is correct
-cleandig google-alias1.example.com A hidettl hidesoadetails dnssec
+cleandig google-alias1.example.com A hidesoadetails dnssec
