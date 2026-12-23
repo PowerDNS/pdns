@@ -2654,3 +2654,58 @@ class TestDOHGetWithBody(DNSDistTest):
         receivedQuery.id = query.id
         self.assertEqual(query, receivedQuery)
         self.assertEqual(response, receivedResponse)
+
+
+class TestDOHTooLargeForUDP(DNSDistTest):
+    _serverKey = "server.key"
+    _serverCert = "server.chain"
+    _serverName = "tls.tests.dnsdist.org"
+    _caCert = "ca.pem"
+    _dohServerPort = pickAvailablePort()
+    _dohBaseURL = "https://%s:%d/dns-query" % (_serverName, _dohServerPort)
+
+    _config_template = """
+    newServer{address="127.0.0.1:%d"}
+    addDOHLocal("127.0.0.1:%d", "%s", "%s", { "/dns-query" })
+    """
+    _config_params = [
+        "_testServerPort",
+        "_dohServerPort",
+        "_serverCert",
+        "_serverKey",
+    ]
+
+    def testTooLargeForUDP(self):
+        """
+        DoH: Query too large for UDP, sent to the backend over TCP instead
+        """
+        name = "too-large-for-udp.doh.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN", use_edns=0, payload=4096)
+        querySize = len(query.to_wire())
+        # OK for a DoH message but too large to fit in a UDP datagram
+        paddingSize = (65535 - 20 - 8) + 1 - querySize - 4
+        po = paddingoption.PaddingOption(paddingSize)
+        query.use_edns(edns=0, payload=4096, options=[po])
+        query.id = 0
+        wire = query.to_wire(max_size=65535)
+        self.assertEqual(len(wire), (65535 - 20 - 8) + 1)
+
+        response = dns.message.make_response(query)
+        rrset = dns.rrset.from_text(name, 3600, dns.rdataclass.IN, dns.rdatatype.A, "192.0.2.1")
+        response.answer.append(rrset)
+
+        (receivedQuery, receivedResponse) = self.sendDOHPostQuery(
+            self._dohServerPort,
+            self._serverName,
+            self._dohBaseURL,
+            wire,
+            response=response,
+            caFile=self._caCert,
+            timeout=5.0,
+            rawQuery=True,
+        )
+        self.assertTrue(receivedQuery)
+        self.assertTrue(receivedResponse)
+        receivedQuery.id = query.id
+        self.assertEqual(query, receivedQuery)
+        self.assertEqual(response, receivedResponse)

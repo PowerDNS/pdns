@@ -1306,7 +1306,16 @@ bool assignOutgoingUDPQueryToBackend(std::shared_ptr<DownstreamState>& downstrea
          in the meantime, so be it. */
       auto cleared = downstream->getState(idOffset);
       if (cleared) {
-        dnsQuestion.ids.du = std::move(cleared->du);
+        dnsQuestion.ids = std::move(*cleared);
+        dnsQuestion.ids.forwardedOverUDP = false;
+        /* remove the proxy payload if we added it */
+        if (proxyProtocolPayloadSize > 0) {
+          // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+          query.erase(query.begin(), query.begin() + static_cast<ssize_t>(proxyProtocolPayloadSize));
+          dnsQuestion.ids.d_proxyProtocolPayloadSize = 0;
+        }
+        /* restore the existing ID */
+        memcpy(query.data(), &queryID, sizeof(queryID));
       }
       ++dnsdist::metrics::g_stats.downstreamSendErrors;
       ++downstream->sendErrors;

@@ -453,17 +453,29 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
         partialWrite=False,
     ):
         ignoreTrailing = trailingDataResponse is True
+        data = b""
         try:
-            data = conn.recv(2)
+            while len(data) < 2:
+                got = conn.recv(2 - len(data))
+                if not got:
+                    conn.close()
+                    return
+                data += got
+
         except Exception as err:
-            data = None
             print(f"Error while reading query size in TCP responder thread {err=}, {type(err)=}")
-        if not data:
             conn.close()
             return
 
         (datalen,) = struct.unpack("!H", data)
-        data = conn.recv(datalen)
+        data = b""
+        while len(data) < datalen:
+            got = conn.recv(datalen - len(data))
+            if not got:
+                conn.close()
+                return
+            data += got
+
         forceRcode = None
         try:
             request = dns.message.from_wire(data, ignore_trailing=ignoreTrailing)

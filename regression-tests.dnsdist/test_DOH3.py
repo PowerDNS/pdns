@@ -6,7 +6,14 @@ import dns
 
 from dnsdisttests import DNSDistTest
 from dnsdisttests import pickAvailablePort
-from quictests import QUICTests, QUICACLTests, QUICGetLocalAddressOnAnyBindTests, QUICXFRTests, QUICTooLargeTests
+from quictests import (
+    QUICTests,
+    QUICACLTests,
+    QUICGetLocalAddressOnAnyBindTests,
+    QUICXFRTests,
+    QUICTooLargeTests,
+    QUICPassToBackendFailure,
+)
 
 
 class DOH3Common(object):
@@ -796,7 +803,6 @@ class TestDOH3TooLarge(DOH3Common, QUICTooLargeTests, DNSDistTest):
     addDOH3Local("127.0.0.1:%d", "%s", "%s")
     """
     _config_params = ["_testServerPort", "_doqServerPort", "_serverCert", "_serverKey"]
-    _verboseMode = True
 
 
 class TestDOH3TooManyHeadersLarge(DOH3Common, DNSDistTest):
@@ -896,3 +902,19 @@ class TestDOH3DelayedFin(DNSDistTest):
         )
         self.assertTrue(receivedResponse)
         self.assertEqual(receivedResponse, response)
+
+
+class TestDOH3PassToBackendFailure(DOH3Common, QUICPassToBackendFailure, DNSDistTest):
+    _serverKey = "server.key"
+    _serverCert = "server.chain"
+    _serverName = "tls.tests.dnsdist.org"
+    _caCert = "ca.pem"
+    _doqServerPort = pickAvailablePort()
+    _dohBaseURL = "https://%s:%d/" % (_serverName, _doqServerPort)
+    _config_template = """
+    newServer{address="127.0.0.1:%d", tcpOnly=true}
+    addDOH3Local("127.0.0.1:%d", "%s", "%s")
+    -- no worker, to simulate a failure
+    setMaxTCPClientThreads(0)
+    """
+    _config_params = ["_testServerPort", "_doqServerPort", "_serverCert", "_serverKey"]

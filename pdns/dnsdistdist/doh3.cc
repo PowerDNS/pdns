@@ -522,8 +522,8 @@ static void processDOH3Query(DOH3UnitUniquePtr&& doh3Unit)
   uint16_t queryId = 0;
   ComboAddress remote;
 
+  bool unitMoved = false;
   try {
-
     remote = unit->ids.origRemote;
     DOH3ServerConfig* dsc = unit->dsc;
     ClientState& clientState = *dsc->clientState;
@@ -670,25 +670,34 @@ static void processDOH3Query(DOH3UnitUniquePtr&& doh3Unit)
     unit->ids.origID = htons(queryId);
     unit->tcp = true;
 
+    /* copy what we need to report an error if needed */
+    const auto streamID = unit->streamID;
+    const auto serverConnID = unit->serverConnID;
     /* this moves unit->ids, careful! */
     auto cpq = std::make_unique<DOH3CrossProtocolQuery>(std::move(unit), false);
+    unitMoved = true;
     cpq->query.d_proxyProtocolPayload = std::move(proxyProtocolPayload);
 
-    if (downstream->passCrossProtocolQuery(std::move(cpq))) {
-      return;
+    try {
+      /* this can throw if no TCP workers have been created.. */
+      if (downstream->passCrossProtocolQuery(std::move(cpq))) {
+        return;
+      }
+    }
+    catch (const std::exception& exp) {
+      VERBOSESLOG(infolog("Exception while passing a DoH3 query from %s, id %d, to the backend: %s", remote.toStringWithPort(), queryId, exp.what()),
+                  dsc->df->getLogger().error(Logr::Info, exp.what(), "Exception while passing a DoH3 query to the backend", "client.address", Logging::Loggable(remote), "dns.question.id", Logging::Loggable(queryId)));
     }
 
-    /* On exceptional cases, cpq is moved but returns false above. So we check to make sure. See https://github.com/PowerDNS/pdns/issues/17109 */
-    // NOLINTNEXTLINE(bugprone-use-after-move): the behaviour of a moved std::unique_ptr is actually specified
-    if (cpq) {
-      unit = cpq->releaseDU();
-      unit->status_code = 500;
-      handleImmediateResponse(std::move(unit), "DoH3 internal error");
+    /* if we are here, we failed to pass the query to the backend and the unit is in bad shape so we cannot use it to call handleImmediateResponse() */
+    auto conn = getConnection(dsc->df->d_server_config->d_connections, serverConnID);
+    if (conn) {
+      handleResponse(*dsc->df, *conn, streamID, 500, PacketBuffer(), std::string(), std::nullopt);
     }
     return;
   }
   catch (const std::exception& e) {
-    if (unit) {
+    if (!unitMoved && unit) {
       VERBOSESLOG(infolog("Got an error in DOH3 question thread while parsing a query from %s, id %d: %s", remote.toStringWithPort(), queryId, e.what()),
                   unit->dsc->df->getLogger().error(Logr::Info, e.what(), "Got an error in DoH3 question thread while parsing a query", "client.address", Logging::Loggable(remote), "dns.question.id", Logging::Loggable(queryId)));
       unit->status_code = 500;
