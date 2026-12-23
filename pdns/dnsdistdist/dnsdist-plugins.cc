@@ -21,6 +21,7 @@
  */
 #include "dnsdist-plugins.hh"
 #include "dnsdist-configuration.hh"
+#include "dnsdist-lua.hh"
 
 namespace dnsdist::plugins
 {
@@ -34,6 +35,7 @@ std::optional<Error> registerNewPlugin(const std::string& name, const PluginDesc
       }
       entry.d_description = description;
     });
+    description.d_addLuaBindings(*(g_lua.lock()), false);
   }
   catch (const std::exception& exp) {
     return exp.what();
