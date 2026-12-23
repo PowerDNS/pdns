@@ -51,6 +51,16 @@ Additionally, the ``dnsdist_ffi_svc_record_parameters_set_additional_param`` FFI
 
    void dnsdist_ffi_svc_record_parameters_set_additional_param(dnsdist_ffi_svc_record_parameters* parameters, const char* key, const char* value, size_t valueLen)
 
+AF_XDP / XSK changes
+^^^^^^^^^^^^^^^^^^^^
+
+The use of an external program to load the ``AF_XDP``/``XSK`` program into the kernel and attach it to network interfaces is no longer needed. :program:`dnsdist` does that automatically when loading the configuration.
+Due to this change, the path passed to :func:`newXsk` is now the directory where eBPF pinned maps are located (defaults to ``/sys/fs/bpf/dnsdist``), and no longer the path of one specific map. The names of two eBPF pinned maps have also changed:
+
+* ``xsk-destinations-v4`` is now ``xskdests4``
+* ``xsk-destinations-v6`` is now ``xskdests6``
+
+
 2.1.0-beta2 to 2.1.0
 --------------------
 

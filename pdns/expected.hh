@@ -62,6 +62,10 @@ public:
   {
     return std::get<T>(*this);
   }
+  T& value()
+  {
+    return std::get<T>(*this);
+  }
   const E& error() const
   {
     return std::get<E>(*this);

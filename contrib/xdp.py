@@ -2,6 +2,7 @@
 import argparse
 import ctypes as ct
 import socket
+import sys
 
 import netaddr
 from bcc import BPF
@@ -109,7 +110,7 @@ parser.add_argument(
 )
 parser.add_argument("--maps-size", "-m", type=int, default=1024, help="Maximum number of entries in the eBPF maps")
 parser.add_argument(
-    "--number-of-queues", "-q", type=int, default=64, help="Maximum number of network queues in XSK (AF_XDP) mode"
+    "--number-of-queues", "-q", type=int, default=256, help="Maximum number of network queues in XSK (AF_XDP) mode"
 )
 parser.add_argument("--xsk", action="store_true", default=False, help="Enable XSK (AF_XDP) mode")
 
@@ -120,6 +121,10 @@ if len(interfaces) == 0:
     interfaces = ["eth0"]
 
 if parameters.xsk:
+    print(
+        "Since DNSdist 2.2.0, this tool is no longer needed to use AF_XDP/XSK as DNSdist will automatically load the corresponding program into the kernel and attach it to the configured network interfaces.",
+        file=sys.stderr,
+    )
     for interface in interfaces:
         print(f"Enabling XSK (AF_XDP) on {interface}..")
     cflag.append("-DUseXsk")

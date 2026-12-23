@@ -1,3 +1,10 @@
+#include <net/sock.h>
+#include <uapi/linux/udp.h>
+#include <uapi/linux/ip.h>
+#include <uapi/linux/ipv6.h>
+
+#define DNS_PORT      53
+
 #include "xdp.h"
 
 #define DISABLE_LOGGING 1
@@ -7,7 +14,7 @@
 #endif /* DDIST_MAPS_SIZE */
 
 #if !defined(DDIST_MAX_NUMBER_OF_QUEUES)
-#define DDIST_MAX_NUMBER_OF_QUEUES 64
+#define DDIST_MAX_NUMBER_OF_QUEUES 256
 #endif /* DDIST_MAX_NUMBER_OF_QUEUES */
 
 BPF_TABLE_PINNED("hash", uint32_t, struct map_value, v4filter, DDIST_MAPS_SIZE, "/sys/fs/bpf/dnsdist/addr-v4");

@@ -5,12 +5,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-  
+
 struct bpf_insn;
-
-
-#define LOG_BUF_SIZE 65536
-extern char bpf_log_buf[LOG_BUF_SIZE];
 
 /* ALU ops on registers, bpf_add|sub|...: dst_reg += src_reg */
 
@@ -182,13 +178,6 @@ extern char bpf_log_buf[LOG_BUF_SIZE];
 		.src_reg = 0,					\
 		.off   = 0,					\
 		.imm   = 0 })
-
-/* create RAW socket and bind to interface 'name' */
-int open_raw_sock(const char *name);
-
-struct perf_event_attr;
-int perf_event_open(struct perf_event_attr *attr, int pid, int cpu,
-		    int group_fd, unsigned long flags);
 
 #ifdef __cplusplus
 }

@@ -120,6 +120,7 @@ subdir('dnsdist-rust-lib')
 
 common_sources += files(
   src_dir / 'bpf-filter.cc',
+  src_dir / 'bpf-utils.cc',
   src_dir / 'capabilities.cc',
   src_dir / 'channel.cc',
   src_dir / 'coverage.cc',
@@ -233,6 +234,7 @@ common_sources += files(
   src_dir / 'threadname.cc',
   src_dir / 'uuid-utils.cc',
   src_dir / 'xsk.cc',
+  src_dir / 'xsk-bpf-program.cc',
 )
 
 conditional_sources = {
@@ -879,6 +881,13 @@ if dep_systemd_prog.found()
   systemd_service_conf.set(
     'RestrictAddressFamilies',
     have_systemd_restrict_address_families ? 'RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX AF_XDP' : '',
+  )
+
+  # we only need this capability for eBPF or XSK support
+  # (see #14279 for why CAP_BPF is not enough on some kernels at this point)
+  systemd_service_conf.set(
+    'CAP_FOR_EBPF_XSK',
+    have_ebpf or have_xsk ? 'CAP_SYS_ADMIN' : '',
   )
 
   dnsdist_service_conf_general = configuration_data()
