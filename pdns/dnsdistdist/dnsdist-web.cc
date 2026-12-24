@@ -1741,35 +1741,43 @@ static void handleCacheManagement(const YaHTTP::Request& req, YaHTTP::Response& 
 #endif /* DISABLE_WEB_CACHE_MANAGEMENT */
 
 template <typename T>
-static void addRingEntryToList(const struct timespec& now, Json::array& list, const T& entry)
+static bool addRingEntryToList(const Logr::Logger& logger, const struct timespec& now, Json::array& list, const T& entry)
 {
   constexpr bool response = std::is_same_v<T, Rings::Response>;
-  Json::object tmp{
-    {"age", static_cast<double>(DiffTime(entry.when, now))},
-    {"id", ntohs(entry.dh.id)},
-    {"name", entry.name.toString()},
-    {"requestor", entry.requestor.toStringWithPort()},
-    {"size", static_cast<int>(entry.size)},
-    {"qtype", entry.qtype},
-    {"protocol", entry.protocol.toString()},
-    {"rd", static_cast<bool>(entry.dh.rd)},
-  };
-  if constexpr (!response) {
+  try {
+    Json::object tmp{
+      {"age", static_cast<double>(DiffTime(entry.when, now))},
+      {"id", ntohs(entry.dh.id)},
+      {"name", entry.name.toLogStringTrailingDot()},
+      {"requestor", entry.requestor.toStringWithPort()},
+      {"size", static_cast<int>(entry.size)},
+      {"qtype", entry.qtype},
+      {"protocol", entry.protocol.toString()},
+      {"rd", static_cast<bool>(entry.dh.rd)},
+    };
+    if constexpr (!response) {
 #if defined(DNSDIST_RINGS_WITH_MACADDRESS)
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-    tmp.emplace("mac", entry.hasmac ? std::string(reinterpret_cast<const char*>(entry.macaddress.data()), entry.macaddress.size()) : std::string());
+      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+      tmp.emplace("mac", entry.hasmac ? std::string(reinterpret_cast<const char*>(entry.macaddress.data()), entry.macaddress.size()) : std::string());
 #endif
+    }
+    else {
+      tmp.emplace("latency", static_cast<double>(entry.usec));
+      tmp.emplace("rcode", static_cast<uint8_t>(entry.dh.rcode));
+      tmp.emplace("tc", static_cast<bool>(entry.dh.tc));
+      tmp.emplace("aa", static_cast<bool>(entry.dh.aa));
+      tmp.emplace("answers", ntohs(entry.dh.ancount));
+      auto server = entry.ds.toStringWithPort();
+      tmp.emplace("backend", server != "0.0.0.0:0" ? std::move(server) : "Cache");
+    }
+    list.emplace_back(std::move(tmp));
+    return true;
   }
-  else {
-    tmp.emplace("latency", static_cast<double>(entry.usec));
-    tmp.emplace("rcode", static_cast<uint8_t>(entry.dh.rcode));
-    tmp.emplace("tc", static_cast<bool>(entry.dh.tc));
-    tmp.emplace("aa", static_cast<bool>(entry.dh.aa));
-    tmp.emplace("answers", ntohs(entry.dh.ancount));
-    auto server = entry.ds.toStringWithPort();
-    tmp.emplace("backend", server != "0.0.0.0:0" ? std::move(server) : "Cache");
+  catch (const std::exception& exp) {
+    VERBOSESLOG(infolog("Error processing ring entry for metrics: %s", exp.what()),
+                logger.error(Logr::Info, exp.what(), "Error processing ring entry"));
   }
-  list.emplace_back(std::move(tmp));
+  return false;
 }
 
 static void handleRings(const YaHTTP::Request& req, YaHTTP::Response& resp, const Logr::Logger& logger)
@@ -1815,20 +1823,22 @@ static void handleRings(const YaHTTP::Request& req, YaHTTP::Response& resp, cons
     if (!maxNumberOfQueries || numberOfQueries < *maxNumberOfQueries) {
       auto queryRing = shard->queryRing.lock();
       for (const auto& entry : *queryRing) {
-        addRingEntryToList(now, queries, entry);
-        numberOfQueries++;
-        if (maxNumberOfQueries && numberOfQueries >= *maxNumberOfQueries) {
-          break;
+        if (addRingEntryToList(logger, now, queries, entry)) {
+          numberOfQueries++;
+          if (maxNumberOfQueries && numberOfQueries >= *maxNumberOfQueries) {
+            break;
+          }
         }
       }
     }
     if (!maxNumberOfResponses || numberOfResponses < *maxNumberOfResponses) {
       auto responseRing = shard->respRing.lock();
       for (const auto& entry : *responseRing) {
-        addRingEntryToList(now, responses, entry);
-        numberOfResponses++;
-        if (maxNumberOfResponses && numberOfResponses >= *maxNumberOfResponses) {
-          break;
+        if (addRingEntryToList(logger, now, responses, entry)) {
+          numberOfResponses++;
+          if (maxNumberOfResponses && numberOfResponses >= *maxNumberOfResponses) {
+            break;
+          }
         }
       }
     }
