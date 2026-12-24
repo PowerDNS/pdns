@@ -126,13 +126,9 @@ PacketHandler::~PacketHandler()
  *
  * @param p          Pointer to the DNSPacket containing the original question
  * @param r          Pointer to the DNSPacket where the records should be inserted into
- * @param sd         SOAData of the zone from which CDNSKEY contents are taken (default: d_sd)
+ * @param sd         SOAData of the zone from which CDNSKEY contents are taken
  * @return           bool that shows if any records were added
 **/
-bool PacketHandler::addCDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r)
-{
-  return addCDNSKEY(p, r, d_sd);
-}
 bool PacketHandler::addCDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData &sd) // NOLINT(readability-identifier-length)
 {
   string publishCDNSKEY;
@@ -221,13 +217,9 @@ bool PacketHandler::addDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r)
  * @param p   Pointer to the DNSPacket containing the original question.
  * @param r   Pointer to the DNSPacket where the records should be inserted into.
  *            used to determine record TTL.
- * @param sd  SOAData of the zone from which CDS contents are taken (default: d_sd)
+ * @param sd  SOAData of the zone from which CDS contents are taken.
  * @return    bool that shows if any records were added.
 **/
-bool PacketHandler::addCDS(DNSPacket& p, std::unique_ptr<DNSPacket>& r) // NOLINT(readability-identifier-length)
-{
-  return addCDS(p, r, d_sd);
-}
 bool PacketHandler::addCDS(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData &sd) // NOLINT(readability-identifier-length)
 {
   string publishCDS;
@@ -1380,8 +1372,8 @@ void PacketHandler::completeANYRecords(DNSPacket& p, std::unique_ptr<DNSPacket>&
   if(d_sd.qname() == p.qdomain) {
     if(!isPresigned()) {
       addDNSKEY(p, r);
-      addCDNSKEY(p, r);
-      addCDS(p, r);
+      addCDNSKEY(p, r, d_sd);
+      addCDS(p, r, d_sd);
     }
     addNSEC3PARAM(p, r);
   }
@@ -1841,12 +1833,12 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
         }
         break;
       case QType::CDNSKEY:
-        if(addCDNSKEY(pkt,state.r)) {
+        if(addCDNSKEY(pkt, state.r, d_sd)) {
           return true;
         }
         break;
       case QType::CDS:
-        if(addCDS(pkt,state.r)) {
+        if(addCDS(pkt, state.r, d_sd)) {
           return true;
         }
         break;
