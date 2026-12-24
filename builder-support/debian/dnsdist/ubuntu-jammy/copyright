@@ -69,10 +69,6 @@ Files: src_js/jquery.js
 Copyright: JS Foundation and other contributors
 License: Expat
 
-Files: src_js/moment.js
-Copyright: JS Foundation and other contributors
-License: Expat
-
 Files: src_js/rickshaw.js
 Copyright: 2011-2014 by Shutterstock Images, LLC
 License: Expat
