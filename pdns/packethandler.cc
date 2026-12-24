@@ -1428,7 +1428,7 @@ bool PacketHandler::tryAuthSignal(DNSPacket& pkt, std::unique_ptr<DNSPacket>& re
   }
 
   // Check for qtype match
-  if (!(pkt.qtype.getCode() == QType::CDS || pkt.qtype.getCode() == QType::CDNSKEY)) {
+  if (pkt.qtype.getCode() != QType::CDS && pkt.qtype.getCode() != QType::CDNSKEY) {
     // We don't know at this point whether CDS/CDNSKEY exist, so let's add both to DoE type map
     makeNOError(pkt, reply, target, DNSName(), 6);
     return true;
