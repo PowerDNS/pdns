@@ -595,40 +595,12 @@ void PacketHandler::doAdditionalProcessing(DNSPacket& p, std::unique_ptr<DNSPack
     auto rrc = getRR<SVCBBaseRecordContent>(rec->dr);
     DNSName target = rrc->getTarget().isRoot() ? rec->dr.d_name : rrc->getTarget();
 
-    if (rrc->hasParam(SvcParam::ipv4hint) && rrc->autoHint(SvcParam::ipv4hint)) {
-      auto newRRC = rrc->clone();
-      if (!newRRC) {
-        continue;
-      }
-      if (s_SVCAutohints) {
-        auto hints = getIPAddressFor(target, QType::A);
-        if (hints.size() == 0) {
-          newRRC->removeParam(SvcParam::ipv4hint);
-        } else {
-          newRRC->setHints(SvcParam::ipv4hint, hints);
-        }
-      } else {
-        newRRC->removeParam(SvcParam::ipv4hint);
-      }
+    if (auto newRRC = applyHints(rrc, target, QType::A, SvcParam::ipv4hint); newRRC) {
       rrc = newRRC;
       rec->dr.setContent(std::move(newRRC));
     }
-
-    if (rrc->hasParam(SvcParam::ipv6hint) && rrc->autoHint(SvcParam::ipv6hint)) {
-      auto newRRC = rrc->clone();
-      if (!newRRC) {
-        continue;
-      }
-      if (s_SVCAutohints) {
-        auto hints = getIPAddressFor(target, QType::AAAA);
-        if (hints.size() == 0) {
-          newRRC->removeParam(SvcParam::ipv6hint);
-        } else {
-          newRRC->setHints(SvcParam::ipv6hint, hints);
-        }
-      } else {
-        newRRC->removeParam(SvcParam::ipv6hint);
-      }
+    if (auto newRRC = applyHints(rrc, target, QType::AAAA, SvcParam::ipv6hint); newRRC) {
+      rrc = newRRC;
       rec->dr.setContent(std::move(newRRC));
     }
   }
@@ -694,6 +666,29 @@ vector<ComboAddress> PacketHandler::getIPAddressFor(const DNSName &target, const
     }
   }
   return ret;
+}
+
+std::shared_ptr<SVCBBaseRecordContent> PacketHandler::applyHints(const std::shared_ptr<const SVCBBaseRecordContent>& rrc, const DNSName& target, uint16_t qtype, SvcParam::SvcParamKey hint)
+{
+  std::shared_ptr<SVCBBaseRecordContent> newRRC;
+
+  if (rrc->hasParam(hint) && rrc->autoHint(hint)) {
+    newRRC = rrc->clone();
+    if (!newRRC) {
+      return newRRC;
+    }
+    if (s_SVCAutohints) {
+      auto hints = getIPAddressFor(target, qtype);
+      if (hints.empty()) {
+        newRRC->removeParam(hint);
+      } else {
+        newRRC->setHints(hint, hints);
+      }
+    } else {
+      newRRC->removeParam(hint);
+    }
+  }
+  return newRRC;
 }
 
 // Common part to NSEC and NSEC3 to compute the QType bitmap in the NSEC

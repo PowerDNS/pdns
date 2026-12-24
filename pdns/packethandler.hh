@@ -82,7 +82,7 @@ private:
   void doAdditionalProcessing(DNSPacket& p, std::unique_ptr<DNSPacket>& r);
   void doAdditionalNAPTRProcessing(DNSPacket& p, const DNSZoneRecord& rr, std::unordered_set<DNSName>& lookup, vector<DNSZoneRecord>& extraRecords);
   DNSName doAdditionalServiceProcessing(const DNSName &firstTarget, const uint16_t &qtype, std::unique_ptr<DNSPacket>& r, vector<DNSZoneRecord>& extraRecords);
-
+  std::shared_ptr<SVCBBaseRecordContent> applyHints(const std::shared_ptr<const SVCBBaseRecordContent>& rrc, const DNSName& target, uint16_t qtype, SvcParam::SvcParamKey hint);
   //! Get all IPv4 or IPv6 addresses (based on |qtype|) for |target|.
   vector<ComboAddress> getIPAddressFor(const DNSName &target, const uint16_t qtype);
   void addNSECX(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target, const DNSName &wildcard, int mode);
