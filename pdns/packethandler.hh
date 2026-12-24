@@ -61,7 +61,7 @@ public:
  
   UeberBackend *getBackend() { return &B; }
 
-  int tryAutoPrimarySynchronous(const DNSPacket& p, const DNSName& tsigkeyname);
+  int tryAutoPrimarySynchronous(const DNSPacket& pkt, const DNSName& tsigkeyname);
   bool checkForCorrectTSIG(const DNSPacket& packet, DNSName* tsigkeyname, string* secret, TSIGRecordContent* tsigContent);
   static NetmaskGroup s_allowNotifyFrom;
   static set<string> s_forwardNotify;
@@ -72,46 +72,46 @@ public:
 
 private:
   std::unique_ptr<DNSPacket> doQuestionInner(DNSPacket&); //!< hand us a DNS packet with a question, we give you an answer
-  int tryAutoPrimary(const DNSPacket& p);
-  int processNotify(const DNSPacket& );
-  int doChaosRequest(const DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target) const;
-  bool addDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r);
-  bool addCDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData &sd);
-  bool addCDS(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData &sd);
-  bool addNSEC3PARAM(const DNSPacket& p, std::unique_ptr<DNSPacket>& r);
-  void doAdditionalProcessing(DNSPacket& p, std::unique_ptr<DNSPacket>& r);
-  void doAdditionalNAPTRProcessing(DNSPacket& p, const DNSZoneRecord& rr, std::unordered_set<DNSName>& lookup, vector<DNSZoneRecord>& extraRecords);
-  DNSName doAdditionalServiceProcessing(const DNSName &firstTarget, const uint16_t &qtype, std::unique_ptr<DNSPacket>& r, vector<DNSZoneRecord>& extraRecords);
+  int tryAutoPrimary(const DNSPacket& pkt);
+  int processNotify(const DNSPacket& pkt);
+  int doChaosRequest(const DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target) const;
+  bool addDNSKEY(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply);
+  bool addCDNSKEY(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, SOAData &soa);
+  bool addCDS(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, SOAData &soa);
+  bool addNSEC3PARAM(const DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply);
+  void doAdditionalProcessing(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply);
+  void doAdditionalNAPTRProcessing(DNSPacket& pkt, const DNSZoneRecord& dzr, std::unordered_set<DNSName>& lookup, vector<DNSZoneRecord>& extraRecords);
+  DNSName doAdditionalServiceProcessing(const DNSName &firstTarget, const uint16_t &qtype, std::unique_ptr<DNSPacket>& reply, vector<DNSZoneRecord>& extraRecords);
   std::shared_ptr<SVCBBaseRecordContent> applyHints(const std::shared_ptr<const SVCBBaseRecordContent>& rrc, const DNSName& target, uint16_t qtype, SvcParam::SvcParamKey hint);
   //! Get all IPv4 or IPv6 addresses (based on |qtype|) for |target|.
   vector<ComboAddress> getIPAddressFor(const DNSName &target, const uint16_t qtype);
-  void addNSECX(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target, const DNSName &wildcard, int mode);
-  void addNSEC(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target, const DNSName &wildcard, int mode);
-  bool getNSEC3Hashes(bool narrow, const std::string& hashed, bool decrement, DNSName& unhashed, std::string& before, std::string& after, int mode=0);
-  void addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target, const DNSName &wildcard, const NSEC3PARAMRecordContent& nsec3param, bool narrow, int mode);
+  void addNSECX(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName &target, const DNSName &wildcard, int mode);
+  void addNSEC(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName &target, const DNSName &wildcard, int mode);
+  bool getNSEC3Hashes(bool narrow, const std::string& hashed, bool decrement, DNSName& unhashed, std::string& before, std::string& after, int mode=0) const;
+  void addNSEC3(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName &target, const DNSName &wildcard, const NSEC3PARAMRecordContent& nsec3param, bool narrow, int mode);
   void computeNSECbitmap1(NSECBitmap& bitmap);
   void computeNSECbitmap2(NSECBitmap& bitmap, const DNSName& name);
-  void emitNSEC(std::unique_ptr<DNSPacket>& r, const DNSName& name, const DNSName& next, int mode);
-  void emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const NSEC3PARAMRecordContent &ns3prc, const DNSName& name, const string& namehash, const string& nexthash, int mode);
-  int processUpdate(DNSPacket& p);
+  void emitNSEC(std::unique_ptr<DNSPacket>& reply, const DNSName& name, const DNSName& next, int mode);
+  void emitNSEC3(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const NSEC3PARAMRecordContent &ns3prc, const DNSName& name, const string& namehash, const string& nexthash, int mode);
+  int processUpdate(DNSPacket& pkt);
 
-  void makeNXDomain(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard);
-  void makeNOError(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode);
-  vector<DNSZoneRecord> getBestReferralNS(DNSPacket& p, const DNSName &target);
-  void getBestDNAMESynth(DNSPacket& p, DNSName &target, vector<DNSZoneRecord> &ret);
-  bool tryAuthSignal(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target);
-  bool tryDNAME(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target);
-  bool tryReferral(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target, bool retargeted);
+  void makeNXDomain(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& target, const DNSName& wildcard);
+  void makeNOError(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& target, const DNSName& wildcard, int mode);
+  vector<DNSZoneRecord> getBestReferralNS(DNSPacket& pkt, const DNSName &target);
+  void getBestDNAMESynth(DNSPacket& pkt, DNSName &target, vector<DNSZoneRecord> &ret);
+  bool tryAuthSignal(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target);
+  bool tryDNAME(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target);
+  bool tryReferral(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName &target, bool retargeted);
 
-  bool getBestWildcard(DNSPacket& p, const DNSName &target, DNSName &wildcard, vector<DNSZoneRecord>* ret);
-  bool tryWildcard(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target, DNSName &wildcard, bool& retargeted, bool& nodata);
-  bool addDSforNS(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& dsname);
-  void completeANYRecords(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target);
+  bool getBestWildcard(DNSPacket& pkt, const DNSName &target, DNSName &wildcard, vector<DNSZoneRecord>* ret);
+  bool tryWildcard(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target, DNSName &wildcard, bool& retargeted, bool& nodata);
+  bool addDSforNS(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& dsname);
+  void completeANYRecords(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName &target);
 
-  void tkeyHandler(const DNSPacket& p, std::unique_ptr<DNSPacket>& r); //<! process TKEY record, and adds TKEY record to (r)eply, or error code.
+  void tkeyHandler(const DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply); //<! process TKEY record, and adds TKEY record to reply, or error code.
 
   struct queryState {
-    std::unique_ptr<DNSPacket> r{nullptr};
+    std::unique_ptr<DNSPacket> reply{nullptr};
     set<ZoneName> authSet;
     DNSName target;
     bool doSigs{false};

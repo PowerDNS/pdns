@@ -93,10 +93,9 @@ mayUseRecord(const uint16_t rectype, const QType& querytype)
 }
 
 PacketHandler::PacketHandler(Logr::log_t slog) :
-  B(g_programname), d_dk(slog, &B)
+  d_slog(slog), B(g_programname), d_dk(slog, &B)
 {
   ++s_count;
-  d_slog = slog;
   d_doDNAME=::arg().mustDo("dname-processing");
   d_doExpandALIAS = ::arg().mustDo("expand-alias");
   d_doResolveAcrossZones = ::arg().mustDo("resolve-across-zones");
@@ -124,48 +123,49 @@ PacketHandler::~PacketHandler()
 /**
  * This adds CDNSKEY records to the answer packet. Returns true if one was added.
  *
- * @param p          Pointer to the DNSPacket containing the original question
- * @param r          Pointer to the DNSPacket where the records should be inserted into
- * @param sd         SOAData of the zone from which CDNSKEY contents are taken
+ * @param pkt        Pointer to the DNSPacket containing the original question
+ * @param reply      Pointer to the DNSPacket where the records should be inserted into
+ * @param soa        SOAData of the zone from which CDNSKEY contents are taken
  * @return           bool that shows if any records were added
 **/
-bool PacketHandler::addCDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData &sd) // NOLINT(readability-identifier-length)
+bool PacketHandler::addCDNSKEY(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, SOAData &soa)
 {
   string publishCDNSKEY;
-  d_dk.getPublishCDNSKEY(sd.zonename,publishCDNSKEY);
-  if (publishCDNSKEY.empty())
+  d_dk.getPublishCDNSKEY(soa.zonename,publishCDNSKEY);
+  if (publishCDNSKEY.empty()) {
     return false;
+  }
 
-  DNSZoneRecord rr;
-  rr.dr.d_type=QType::CDNSKEY;
-  rr.dr.d_ttl=sd.minimum;
-  rr.dr.d_name=p.qdomain;
-  rr.domain_id = sd.domain_id;
-  rr.auth=true;
+  DNSZoneRecord dzr;
+  dzr.dr.d_type=QType::CDNSKEY;
+  dzr.dr.d_ttl=soa.minimum;
+  dzr.dr.d_name=pkt.qdomain;
+  dzr.domain_id = soa.domain_id;
+  dzr.auth=true;
 
   if (publishCDNSKEY == "0") { // delete DS via CDNSKEY
-    rr.dr.setContent(s_deleteCDNSKEYContent);
-    r->addRecord(std::move(rr));
+    dzr.dr.setContent(s_deleteCDNSKEYContent);
+    reply->addRecord(std::move(dzr));
     return true;
   }
 
   bool haveOne=false;
-  for (const auto& value : d_dk.getEntryPoints(sd.zonename)) {
+  for (const auto& value : d_dk.getEntryPoints(soa.zonename)) {
     if (!value.second.published) {
       continue;
     }
-    rr.dr.setContent(std::make_shared<DNSKEYRecordContent>(value.first.getDNSKEY()));
-    r->addRecord(DNSZoneRecord(rr));
+    dzr.dr.setContent(std::make_shared<DNSKEYRecordContent>(value.first.getDNSKEY()));
+    reply->addRecord(DNSZoneRecord(dzr));
     haveOne=true;
   }
 
   if(::arg().mustDo("direct-dnskey")) {
-    B.lookup(QType(QType::CDNSKEY), sd.qname(), sd.domain_id, &p);
+    B.lookup(QType(QType::CDNSKEY), soa.qname(), soa.domain_id, &pkt);
 
-    while(B.get(rr)) {
-      rr.dr.d_ttl=sd.minimum;
-      rr.dr.d_name=p.qdomain;
-      r->addRecord(std::move(rr));
+    while(B.get(dzr)) {
+      dzr.dr.d_ttl=soa.minimum;
+      dzr.dr.d_name=pkt.qdomain;
+      reply->addRecord(std::move(dzr));
       haveOne=true;
     }
   }
@@ -175,35 +175,36 @@ bool PacketHandler::addCDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAD
 /**
  * This adds DNSKEY records to the answer packet. Returns true if one was added.
  *
- * @param p          Pointer to the DNSPacket containing the original question
- * @param r          Pointer to the DNSPacket where the records should be inserted into
+ * @param pkt        Pointer to the DNSPacket containing the original question
+ * @param reply      Pointer to the DNSPacket where the records should be inserted into
  * @return           bool that shows if any records were added
 **/
-bool PacketHandler::addDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r)
+bool PacketHandler::addDNSKEY(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply)
 {
-  DNSZoneRecord rr;
   bool haveOne=false;
 
-  for (const auto& value : d_dk.getKeys(r->qdomainzone)) {
+  for (const auto& value : d_dk.getKeys(reply->qdomainzone)) {
     if (!value.second.published) {
       continue;
     }
-    rr.dr.d_type=QType::DNSKEY;
-    rr.dr.d_ttl=d_sd.minimum;
-    rr.dr.d_name=p.qdomain;
-    rr.dr.setContent(std::make_shared<DNSKEYRecordContent>(value.first.getDNSKEY()));
-    rr.auth=true;
-    rr.domain_id = d_sd.domain_id;
-    r->addRecord(std::move(rr));
+    DNSZoneRecord dzr;
+    dzr.dr.d_type=QType::DNSKEY;
+    dzr.dr.d_ttl=d_sd.minimum;
+    dzr.dr.d_name=pkt.qdomain;
+    dzr.dr.setContent(std::make_shared<DNSKEYRecordContent>(value.first.getDNSKEY()));
+    dzr.auth=true;
+    dzr.domain_id = d_sd.domain_id;
+    reply->addRecord(std::move(dzr));
     haveOne=true;
   }
 
   if(::arg().mustDo("direct-dnskey")) {
-    B.lookup(QType(QType::DNSKEY), p.qdomain, d_sd.domain_id, &p);
+    B.lookup(QType(QType::DNSKEY), pkt.qdomain, d_sd.domain_id, &pkt);
 
-    while(B.get(rr)) {
-      rr.dr.d_ttl=d_sd.minimum;
-      r->addRecord(std::move(rr));
+    DNSZoneRecord dzr;
+    while(B.get(dzr)) {
+      dzr.dr.d_ttl=d_sd.minimum;
+      reply->addRecord(std::move(dzr));
       haveOne=true;
     }
   }
@@ -212,57 +213,58 @@ bool PacketHandler::addDNSKEY(DNSPacket& p, std::unique_ptr<DNSPacket>& r)
 }
 
 /**
- * This adds CDS records to the answer packet r.
+ * This adds CDS records to the answer packet reply.
  *
- * @param p   Pointer to the DNSPacket containing the original question.
- * @param r   Pointer to the DNSPacket where the records should be inserted into.
- *            used to determine record TTL.
- * @param sd  SOAData of the zone from which CDS contents are taken.
- * @return    bool that shows if any records were added.
+ * @param pkt   Pointer to the DNSPacket containing the original question.
+ * @param reply Pointer to the DNSPacket where the records should be inserted into.
+ *              used to determine record TTL.
+ * @param soa   SOAData of the zone from which CDS contents are taken.
+ * @return      bool that shows if any records were added.
 **/
-bool PacketHandler::addCDS(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData &sd) // NOLINT(readability-identifier-length)
+bool PacketHandler::addCDS(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, SOAData &soa)
 {
   string publishCDS;
-  d_dk.getPublishCDS(sd.zonename, publishCDS);
-  if (publishCDS.empty())
+  d_dk.getPublishCDS(soa.zonename, publishCDS);
+  if (publishCDS.empty()) {
     return false;
+  }
 
   vector<string> digestAlgos;
   stringtok(digestAlgos, publishCDS, ", ");
 
-  DNSZoneRecord rr;
-  rr.dr.d_type=QType::CDS;
-  rr.dr.d_ttl=sd.minimum;
-  rr.dr.d_name=p.qdomain;
-  rr.domain_id = sd.domain_id;
-  rr.auth=true;
+  DNSZoneRecord dzr;
+  dzr.dr.d_type=QType::CDS;
+  dzr.dr.d_ttl=soa.minimum;
+  dzr.dr.d_name=pkt.qdomain;
+  dzr.domain_id = soa.domain_id;
+  dzr.auth=true;
 
   if(std::find(digestAlgos.begin(), digestAlgos.end(), "0") != digestAlgos.end()) { // delete DS via CDS
-    rr.dr.setContent(s_deleteCDSContent);
-    r->addRecord(std::move(rr));
+    dzr.dr.setContent(s_deleteCDSContent);
+    reply->addRecord(std::move(dzr));
     return true;
   }
 
   bool haveOne=false;
 
-  for (const auto& value : d_dk.getEntryPoints(sd.zonename)) {
+  for (const auto& value : d_dk.getEntryPoints(soa.zonename)) {
     if (!value.second.published) {
       continue;
     }
     for(auto const &digestAlgo : digestAlgos){
-      rr.dr.setContent(std::make_shared<DSRecordContent>(makeDSFromDNSKey(d_slog, sd.qname(), value.first.getDNSKEY(), pdns::checked_stoi<uint8_t>(digestAlgo))));
-      r->addRecord(DNSZoneRecord(rr));
+      dzr.dr.setContent(std::make_shared<DSRecordContent>(makeDSFromDNSKey(d_slog, soa.qname(), value.first.getDNSKEY(), pdns::checked_stoi<uint8_t>(digestAlgo))));
+      reply->addRecord(DNSZoneRecord(dzr));
       haveOne=true;
     }
   }
 
   if(::arg().mustDo("direct-dnskey")) {
-    B.lookup(QType(QType::CDS), sd.qname(), sd.domain_id, &p);
+    B.lookup(QType(QType::CDS), soa.qname(), soa.domain_id, &pkt);
 
-    while(B.get(rr)) {
-      rr.dr.d_ttl=sd.minimum;
-      rr.dr.d_name=p.qdomain;
-      r->addRecord(std::move(rr));
+    while(B.get(dzr)) {
+      dzr.dr.d_ttl=soa.minimum;
+      dzr.dr.d_name=pkt.qdomain;
+      reply->addRecord(std::move(dzr));
       haveOne=true;
     }
   }
@@ -271,20 +273,20 @@ bool PacketHandler::addCDS(DNSPacket& p, std::unique_ptr<DNSPacket>& r, SOAData 
 }
 
 /** This adds NSEC3PARAM records. Returns true if one was added */
-bool PacketHandler::addNSEC3PARAM(const DNSPacket& p, std::unique_ptr<DNSPacket>& r)
+bool PacketHandler::addNSEC3PARAM(const DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply)
 {
-  DNSZoneRecord rr;
+  DNSZoneRecord dzr;
 
   NSEC3PARAMRecordContent ns3prc;
-  if(d_dk.getNSEC3PARAM(r->qdomainzone, &ns3prc)) {
-    rr.dr.d_type=QType::NSEC3PARAM;
-    rr.dr.d_ttl=d_sd.minimum;
-    rr.dr.d_name=p.qdomain;
+  if(d_dk.getNSEC3PARAM(reply->qdomainzone, &ns3prc)) {
+    dzr.dr.d_type=QType::NSEC3PARAM;
+    dzr.dr.d_ttl=d_sd.minimum;
+    dzr.dr.d_name=pkt.qdomain;
     ns3prc.d_flags = 0; // the NSEC3PARAM 'flag' is defined to always be zero in RFC5155.
-    rr.dr.setContent(std::make_shared<NSEC3PARAMRecordContent>(ns3prc));
-    rr.auth = true;
-    rr.domain_id = d_sd.domain_id;
-    r->addRecord(std::move(rr));
+    dzr.dr.setContent(std::make_shared<NSEC3PARAMRecordContent>(ns3prc));
+    dzr.auth = true;
+    dzr.domain_id = d_sd.domain_id;
+    reply->addRecord(std::move(dzr));
     return true;
   }
   return false;
@@ -292,72 +294,78 @@ bool PacketHandler::addNSEC3PARAM(const DNSPacket& p, std::unique_ptr<DNSPacket>
 
 
 // This is our chaos class requests handler. Return 1 if content was added, 0 if it wasn't
-int PacketHandler::doChaosRequest(const DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target) const
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static): can't make it static as it is used through member method pointer in doQuestion()
+int PacketHandler::doChaosRequest(const DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target) const
 {
-  DNSZoneRecord rr;
+  DNSZoneRecord dzr;
 
-  if(p.qtype.getCode()==QType::TXT) {
-    static const DNSName versionbind("version.bind."), versionpdns("version.pdns."), idserver("id.server.");
+  if(pkt.qtype.getCode()==QType::TXT) {
+    static const DNSName versionbind("version.bind.");
+    static const DNSName versionpdns("version.pdns.");
+    static const DNSName idserver("id.server.");
     if (target==versionbind || target==versionpdns) {
       // modes: full, powerdns only, anonymous or custom
       const static string mode=::arg()["version-string"];
       string content;
-      if(mode=="full")
+      if(mode=="full") {
         content=fullVersionString();
-      else if(mode=="powerdns")
+      }
+      else if(mode=="powerdns") {
         content="Served by PowerDNS - https://www.powerdns.com/";
+      }
       else if(mode=="anonymous") {
-        r->setRcode(RCode::ServFail);
+        reply->setRcode(RCode::ServFail);
         return 0;
       }
-      else
+      else {
         content=mode;
-      rr.dr.setContent(DNSRecordContent::make(QType::TXT, 1, "\"" + content + "\""));
+      }
+      dzr.dr.setContent(DNSRecordContent::make(QType::TXT, 1, "\"" + content + "\""));
     }
     else if (target==idserver) {
       // modes: disabled, hostname or custom
-      const static string id=::arg()["server-id"];
+      const static string serverid=::arg()["server-id"];
 
-      if (id == "disabled") {
-        r->setRcode(RCode::Refused);
+      if (serverid == "disabled") {
+        reply->setRcode(RCode::Refused);
         return 0;
       }
-      string tid=id;
+      string tid=serverid;
       if(!tid.empty() && tid[0]!='"') { // see #6010 however
         tid = "\"" + tid + "\"";
       }
-      rr.dr.setContent(DNSRecordContent::make(QType::TXT, 1, tid));
+      dzr.dr.setContent(DNSRecordContent::make(QType::TXT, 1, tid));
     }
     else {
-      r->setRcode(RCode::Refused);
+      reply->setRcode(RCode::Refused);
       return 0;
     }
 
-    rr.dr.d_ttl=5;
-    rr.dr.d_name=target;
-    rr.dr.d_type=QType::TXT;
-    rr.dr.d_class=QClass::CHAOS;
-    // NOTE rr.domain_id == UnknownDomainID
-    r->addRecord(std::move(rr));
+    dzr.dr.d_ttl=5;
+    dzr.dr.d_name=target;
+    dzr.dr.d_type=QType::TXT;
+    dzr.dr.d_class=QClass::CHAOS;
+    // NOTE dzr.domain_id == UnknownDomainID
+    reply->addRecord(std::move(dzr));
     return 1;
   }
 
-  r->setRcode(RCode::NotImp);
+  reply->setRcode(RCode::NotImp);
   return 0;
 }
 
-vector<DNSZoneRecord> PacketHandler::getBestReferralNS(DNSPacket& p, const DNSName &target)
+vector<DNSZoneRecord> PacketHandler::getBestReferralNS(DNSPacket& pkt, const DNSName &target)
 {
   vector<DNSZoneRecord> ret;
-  DNSZoneRecord rr;
+  DNSZoneRecord dzr;
   DNSName subdomain(target);
   do {
     if(subdomain == d_sd.qname()) { // stop at SOA
       break;
     }
-    B.lookup(QType(QType::NS), subdomain, d_sd.domain_id, &p);
-    while(B.get(rr)) {
-      ret.push_back(rr); // this used to exclude auth NS records for some reason
+    B.lookup(QType(QType::NS), subdomain, d_sd.domain_id, &pkt);
+    while(B.get(dzr)) {
+      ret.push_back(dzr); // this used to exclude auth NS records for some reason
     }
     if(!ret.empty()) {
       return ret;
@@ -366,25 +374,25 @@ vector<DNSZoneRecord> PacketHandler::getBestReferralNS(DNSPacket& p, const DNSNa
   return ret;
 }
 
-void PacketHandler::getBestDNAMESynth(DNSPacket& p, DNSName &target, vector<DNSZoneRecord> &ret)
+void PacketHandler::getBestDNAMESynth(DNSPacket& pkt, DNSName &target, vector<DNSZoneRecord> &ret)
 {
   ret.clear();
-  DNSZoneRecord rr;
+  DNSZoneRecord dzr;
   DNSName prefix;
   DNSName subdomain(target);
   do {
     DLOG(SLOG(g_log<<"Attempting DNAME lookup for "<<subdomain<<", d_sd.qname()="<<d_sd.qname()<<endl,
               d_slog->info(Logr::Debug, "Attempting DNAME lookup", "subdomain", Logging::Loggable(subdomain), "name", Logging::Loggable(d_sd.qname()))));
 
-    B.lookup(QType(QType::DNAME), subdomain, d_sd.domain_id, &p);
-    while(B.get(rr)) {
-      ret.push_back(rr);  // put in the original
-      rr.dr.d_type = QType::CNAME;
-      rr.dr.d_name = prefix + rr.dr.d_name;
-      rr.dr.setContent(std::make_shared<CNAMERecordContent>(CNAMERecordContent(prefix + getRR<DNAMERecordContent>(rr.dr)->getTarget())));
-      rr.auth = false; // don't sign CNAME
-      target = getRR<CNAMERecordContent>(rr.dr)->getTarget();
-      ret.push_back(rr);
+    B.lookup(QType(QType::DNAME), subdomain, d_sd.domain_id, &pkt);
+    while(B.get(dzr)) {
+      ret.push_back(dzr);  // put in the original
+      dzr.dr.d_type = QType::CNAME;
+      dzr.dr.d_name = prefix + dzr.dr.d_name;
+      dzr.dr.setContent(std::make_shared<CNAMERecordContent>(CNAMERecordContent(prefix + getRR<DNAMERecordContent>(dzr.dr)->getTarget())));
+      dzr.auth = false; // don't sign CNAME
+      target = getRR<CNAMERecordContent>(dzr.dr)->getTarget();
+      ret.push_back(dzr);
     }
     if(!ret.empty()) {
       return;
@@ -397,15 +405,14 @@ void PacketHandler::getBestDNAMESynth(DNSPacket& p, DNSName &target, vector<DNSZ
     }
 
   } while( subdomain.chopOff() );   // 'www.powerdns.org' -> 'powerdns.org' -> 'org' -> ''
-  return;
 }
 
 
 // Return best matching wildcard or next closer name
-bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName &wildcard, vector<DNSZoneRecord>* ret)
+bool PacketHandler::getBestWildcard(DNSPacket& pkt, const DNSName &target, DNSName &wildcard, vector<DNSZoneRecord>* ret)
 {
   ret->clear();
-  DNSZoneRecord rr;
+  DNSZoneRecord dzr;
   DNSName subdomain(target);
   bool haveSomething=false;
   bool haveCNAME = false;
@@ -417,18 +424,18 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
   wildcard=subdomain;
   while( subdomain.chopOff() && !haveSomething )  {
     if (subdomain.empty()) {
-      B.lookup(QType(QType::ANY), g_wildcarddnsname, d_sd.domain_id, &p);
+      B.lookup(QType(QType::ANY), g_wildcarddnsname, d_sd.domain_id, &pkt);
     } else {
-      B.lookup(QType(QType::ANY), g_wildcarddnsname+subdomain, d_sd.domain_id, &p);
+      B.lookup(QType(QType::ANY), g_wildcarddnsname+subdomain, d_sd.domain_id, &pkt);
     }
-    while(B.get(rr)) {
+    while(B.get(dzr)) {
       if (haveCNAME) {
         // No need to look any further
         B.lookupEnd();
         break;
       }
 #ifdef HAVE_LUA_RECORDS
-      if (rr.dr.d_type == QType::LUA && !isPresigned()) {
+      if (dzr.dr.d_type == QType::LUA && !isPresigned()) {
         if(!doLua) {
           DLOG(SLOG(g_log<<"Have a wildcard Lua match, but not doing Lua record for this zone"<<endl,
                     d_slog->info(Logr::Debug, "Have a wildcard Lua match, but not doing Lua record for this zone")));
@@ -438,27 +445,27 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
         DLOG(SLOG(g_log<<"Have a wildcard Lua match"<<endl,
                   d_slog->info(Logr::Debug, "Have a wildcard Lua match")));
 
-        auto rec=getRR<LUARecordContent>(rr.dr);
+        auto rec=getRR<LUARecordContent>(dzr.dr);
         if (!rec) {
           continue;
         }
-        if (mayUseRecord(rec->d_type, p.qtype)) {
+        if (mayUseRecord(rec->d_type, pkt.qtype)) {
           //    noCache=true;
           DLOG(SLOG(g_log<<"Executing Lua: '"<<rec->getCode()<<"'"<<endl,
                     d_slog->info(Logr::Debug, "Executing Lua", "code", Logging::Loggable(rec->getCode()))));
           try {
-            auto recvec=luaSynth(d_slog, rec->getCode(), target, rr, d_sd.qname(), p, rec->d_type, s_LUA);
-            for (const auto& r : recvec) {
-              rr.dr.d_type = rec->d_type; // might be CNAME
-              rr.dr.setContent(r);
-              rr.scopeMask = p.getRealRemote().getBits(); // this makes sure answer is a specific as your question
-              if (rr.dr.d_type == QType::CNAME) {
+            auto recvec=luaSynth(d_slog, rec->getCode(), target, dzr, d_sd.qname(), pkt, rec->d_type, s_LUA);
+            for (const auto& result : recvec) {
+              dzr.dr.d_type = rec->d_type; // might be CNAME
+              dzr.dr.setContent(result);
+              dzr.scopeMask = pkt.getRealRemote().getBits(); // this makes sure answer is a specific as your question
+              if (dzr.dr.d_type == QType::CNAME) {
                 haveCNAME = true;
-                *ret = {rr};
+                *ret = {dzr};
                 B.lookupEnd();
                 break;
               }
-              ret->push_back(rr);
+              ret->push_back(dzr);
             }
           }
           catch (std::exception &e) {
@@ -470,12 +477,12 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
       }
       else
 #endif
-      if (mayUseRecord(rr.dr.d_type, p.qtype)) {
-        if (rr.dr.d_type == QType::CNAME) {
+      if (mayUseRecord(dzr.dr.d_type, pkt.qtype)) {
+        if (dzr.dr.d_type == QType::CNAME) {
           haveCNAME = true;
           ret->clear();
         }
-        ret->push_back(rr);
+        ret->push_back(dzr);
       }
 
       // NOLINTNEXTLINE(readability-misleading-indentation): go home, clang-tidy, you're drunk
@@ -487,8 +494,8 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
       break;
     }
 
-    B.lookup(QType(QType::ANY), subdomain, d_sd.domain_id, &p);
-    if (B.get(rr)) {
+    B.lookup(QType(QType::ANY), subdomain, d_sd.domain_id, &pkt);
+    if (B.get(dzr)) {
       DLOG(SLOG(g_log<<"No wildcard match, ancestor exists"<<endl,
                 d_slog->info(Logr::Debug, "No wildcard match, ancestor exists")));
       B.lookupEnd();
@@ -500,12 +507,12 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
   return haveSomething;
 }
 
-DNSName PacketHandler::doAdditionalServiceProcessing(const DNSName &firstTarget, const uint16_t &qtype, std::unique_ptr<DNSPacket>& /* r */, vector<DNSZoneRecord>& extraRecords) {
+DNSName PacketHandler::doAdditionalServiceProcessing(const DNSName &firstTarget, const uint16_t &qtype, std::unique_ptr<DNSPacket>& /* reply */, vector<DNSZoneRecord>& extraRecords) {
   DNSName ret = firstTarget;
   size_t ctr = 5; // Max 5 SVCB Aliasforms per query
   bool done = false;
   while (!done && ctr > 0) {
-    DNSZoneRecord rr;
+    DNSZoneRecord dzr;
     done = true;
 
     if(!ret.isPartOf(d_sd.qname())) {
@@ -513,13 +520,13 @@ DNSName PacketHandler::doAdditionalServiceProcessing(const DNSName &firstTarget,
     }
 
     B.lookup(QType(qtype), ret, d_sd.domain_id);
-    while (B.get(rr)) {
-      rr.dr.d_place = DNSResourceRecord::ADDITIONAL;
+    while (B.get(dzr)) {
+      dzr.dr.d_place = DNSResourceRecord::ADDITIONAL;
       switch (qtype) {
         case QType::SVCB: /* fall-through */
         case QType::HTTPS: {
-          auto rrc = getRR<SVCBBaseRecordContent>(rr.dr);
-          extraRecords.push_back(std::move(rr));
+          auto rrc = getRR<SVCBBaseRecordContent>(dzr.dr);
+          extraRecords.push_back(std::move(dzr));
           ret = rrc->getTarget().isRoot() ? ret : rrc->getTarget();
           if (rrc->getPriority() == 0) {
             done = false;
@@ -538,42 +545,42 @@ DNSName PacketHandler::doAdditionalServiceProcessing(const DNSName &firstTarget,
 }
 
 
-void PacketHandler::doAdditionalProcessing(DNSPacket& p, std::unique_ptr<DNSPacket>& r)
+void PacketHandler::doAdditionalProcessing(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply)
 {
   DNSName content;
   std::unordered_set<DNSName> lookup;
   vector<DNSZoneRecord> extraRecords;
-  const auto& rrs = r->getRRS();
+  const auto& rrs = reply->getRRS();
 
   lookup.reserve(rrs.size());
-  for(auto& rr : rrs) {
-    if(rr.dr.d_place != DNSResourceRecord::ADDITIONAL) {
+  for(const auto& rec : rrs) {
+    if(rec.dr.d_place != DNSResourceRecord::ADDITIONAL) {
       content.clear();
-      switch(rr.dr.d_type) {
+      switch(rec.dr.d_type) {
         case QType::NS:
-          content=getRR<NSRecordContent>(rr.dr)->getNS();
+          content=getRR<NSRecordContent>(rec.dr)->getNS();
           break;
         case QType::MX:
-          content=getRR<MXRecordContent>(rr.dr)->d_mxname;
+          content=getRR<MXRecordContent>(rec.dr)->d_mxname;
           break;
         case QType::SRV:
-          content=getRR<SRVRecordContent>(rr.dr)->d_target;
+          content=getRR<SRVRecordContent>(rec.dr)->d_target;
           break;
         case QType::SVCB: /* fall-through */
         case QType::HTTPS: {
-          auto rrc = getRR<SVCBBaseRecordContent>(rr.dr);
+          auto rrc = getRR<SVCBBaseRecordContent>(rec.dr);
           content = rrc->getTarget();
           if (content.isRoot()) {
-            content = rr.dr.d_name;
+            content = rec.dr.d_name;
           }
           if (rrc->getPriority() == 0) {
-            content = doAdditionalServiceProcessing(content, rr.dr.d_type, r, extraRecords);
+            content = doAdditionalServiceProcessing(content, rec.dr.d_type, reply, extraRecords);
           }
           break;
         }
         case QType::NAPTR:
           if (s_NAPTRprocessing) {
-            doAdditionalNAPTRProcessing(p, rr, lookup, extraRecords);
+            doAdditionalNAPTRProcessing(pkt, rec, lookup, extraRecords);
           }
           continue;
         default:
@@ -585,12 +592,12 @@ void PacketHandler::doAdditionalProcessing(DNSPacket& p, std::unique_ptr<DNSPack
     }
   }
 
-  for(auto& rr : extraRecords) {
-    r->addRecord(std::move(rr));
+  for(auto& rec : extraRecords) {
+    reply->addRecord(std::move(rec));
   }
   extraRecords.clear();
   // TODO should we have a setting to do this?
-  for (auto &rec : r->getServiceRecords()) {
+  for (auto &rec : reply->getServiceRecords()) {
     // Process auto hints
     auto rrc = getRR<SVCBBaseRecordContent>(rec->dr);
     DNSName target = rrc->getTarget().isRoot() ? rec->dr.d_name : rrc->getTarget();
@@ -607,20 +614,20 @@ void PacketHandler::doAdditionalProcessing(DNSPacket& p, std::unique_ptr<DNSPack
 
   for(const auto& name : lookup) {
     DNSZoneRecord dzr;
-    B.lookup(QType(QType::ANY), name, d_sd.domain_id, &p);
+    B.lookup(QType(QType::ANY), name, d_sd.domain_id, &pkt);
     while(B.get(dzr)) {
       if(dzr.dr.d_type == QType::A || dzr.dr.d_type == QType::AAAA) {
         dzr.dr.d_place=DNSResourceRecord::ADDITIONAL;
-        r->addRecord(std::move(dzr));
+        reply->addRecord(std::move(dzr));
       }
     }
   }
 }
 
-void PacketHandler::doAdditionalNAPTRProcessing(DNSPacket&p, const DNSZoneRecord& rr, std::unordered_set<DNSName>& lookup, vector<DNSZoneRecord>& extraRecords) // NOLINT(readability-identifier-length)
+void PacketHandler::doAdditionalNAPTRProcessing(DNSPacket& pkt, const DNSZoneRecord& dzr, std::unordered_set<DNSName>& lookup, vector<DNSZoneRecord>& extraRecords)
 {
   DNSName content;
-  auto naptrContent = getRR<NAPTRRecordContent>(rr.dr);
+  auto naptrContent = getRR<NAPTRRecordContent>(dzr.dr);
   auto flags = naptrContent->getFlags();
   toLowerInPlace(flags);
 
@@ -636,15 +643,15 @@ void PacketHandler::doAdditionalNAPTRProcessing(DNSPacket&p, const DNSZoneRecord
     content = naptrContent->getReplacement();
     DLOG(SLOG(g_log<<Logger::Debug<<"adding NAPTR replacement 's'="<<content<<endl,
               d_slog->info(Logr::Debug, "adding NAPTR replacement", "s", Logging::Loggable(content))));
-    DNSZoneRecord dzr;
-    B.lookup(QType(QType::SRV), content, d_sd.domain_id, &p);
-    while(B.get(dzr)) {
-      content=getRR<SRVRecordContent>(dzr.dr)->d_target;
+    DNSZoneRecord srvrec;
+    B.lookup(QType(QType::SRV), content, d_sd.domain_id, &pkt);
+    while(B.get(srvrec)) {
+      content=getRR<SRVRecordContent>(srvrec.dr)->d_target;
       if(content.isPartOf(d_sd.qname())) {
         lookup.emplace(content);
       }
-      dzr.dr.d_place=DNSResourceRecord::ADDITIONAL;
-      extraRecords.emplace_back(std::move(dzr));
+      srvrec.dr.d_place=DNSResourceRecord::ADDITIONAL;
+      extraRecords.emplace_back(std::move(srvrec));
     }
   }
 }
@@ -655,13 +662,13 @@ vector<ComboAddress> PacketHandler::getIPAddressFor(const DNSName &target, const
     return ret;
   }
   B.lookup(qtype, target, d_sd.domain_id);
-  DNSZoneRecord rr;
-  while (B.get(rr)) {
+  DNSZoneRecord dzr;
+  while (B.get(dzr)) {
     if (qtype == QType::AAAA) {
-      auto aaaarrc = getRR<AAAARecordContent>(rr.dr);
+      auto aaaarrc = getRR<AAAARecordContent>(dzr.dr);
       ret.push_back(aaaarrc->getCA());
     } else if (qtype == QType::A) {
-      auto arrc = getRR<ARecordContent>(rr.dr);
+      auto arrc = getRR<ARecordContent>(dzr.dr);
       ret.push_back(arrc->getCA());
     }
   }
@@ -760,7 +767,7 @@ void PacketHandler::computeNSECbitmap2(NSECBitmap& bitmap, const DNSName& name)
   }
 }
 
-void PacketHandler::emitNSEC(std::unique_ptr<DNSPacket>& r, const DNSName& name, const DNSName& next, int mode) // NOLINT(readability-identifier-length)
+void PacketHandler::emitNSEC(std::unique_ptr<DNSPacket>& reply, const DNSName& name, const DNSName& next, int mode)
 {
   NSECBitmap bitmap;
   if (d_sd.qname() == name) {
@@ -784,10 +791,10 @@ void PacketHandler::emitNSEC(std::unique_ptr<DNSPacket>& r, const DNSName& name,
   // A proper value is required for the sake of addRRSigs() later.
   rec.domain_id = d_sd.domain_id;
 
-  r->addRecord(std::move(rec));
+  reply->addRecord(std::move(rec));
 }
 
-void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const NSEC3PARAMRecordContent& ns3prc, const DNSName& name, const string& namehash, const string& nexthash, int mode) // NOLINT(readability-identifier-length)
+void PacketHandler::emitNSEC3(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const NSEC3PARAMRecordContent& ns3prc, const DNSName& name, const string& namehash, const string& nexthash, int mode)
 {
   NSECBitmap bitmap;
 
@@ -797,10 +804,10 @@ void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const
       computeNSECbitmap1(bitmap);
       bitmap.set(QType::SOA); // 1dfd8ad SOA can live outside the records table
     } else if (mode == 6) {
-      if (p.qtype.getCode() != QType::CDS) {
+      if (pkt.qtype.getCode() != QType::CDS) {
         bitmap.set(QType::CDS);
       }
-      if (p.qtype.getCode() != QType::CDNSKEY) {
+      if (pkt.qtype.getCode() != QType::CDNSKEY) {
         bitmap.set(QType::CDNSKEY);
       }
     }
@@ -830,7 +837,7 @@ void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const
   // A proper value is required for the sake of addRRSigs() later.
   rec.domain_id = d_sd.domain_id;
 
-  r->addRecord(std::move(rec));
+  reply->addRecord(std::move(rec));
 }
 
 /*
@@ -842,22 +849,23 @@ void PacketHandler::emitNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const
    mode 5 = Direct NSEC request
    mode 6 = Authenticated DNSSEC bootstrapping (RFC 9615)
 */
-void PacketHandler::addNSECX(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode)
+void PacketHandler::addNSECX(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& target, const DNSName& wildcard, int mode)
 {
   NSEC3PARAMRecordContent ns3rc;
   bool narrow = false;
   if(d_dk.getNSEC3PARAM(d_sd.zonename, &ns3rc, &narrow))  {
-    if (mode != 5) // no direct NSEC3 queries, rfc5155 7.2.8
-      addNSEC3(p, r, target, wildcard, ns3rc, narrow, mode);
+    if (mode != 5) { // no direct NSEC3 queries, rfc5155 7.2.8
+      addNSEC3(pkt, reply, target, wildcard, ns3rc, narrow, mode);
+    }
   }
   else {
-    addNSEC(p, r, target, wildcard, mode);
+    addNSEC(pkt, reply, target, wildcard, mode);
   }
 }
 
-bool PacketHandler::getNSEC3Hashes(bool narrow, const std::string& hashed, bool decrement, DNSName& unhashed, std::string& before, std::string& after, int mode)
+bool PacketHandler::getNSEC3Hashes(bool narrow, const std::string& hashed, bool decrement, DNSName& unhashed, std::string& before, std::string& after, int mode) const
 {
-  bool ret;
+  bool ret{false};
   if(narrow) { // nsec3-narrow
     ret=true;
     before=hashed;
@@ -870,9 +878,11 @@ bool PacketHandler::getNSEC3Hashes(bool narrow, const std::string& hashed, bool 
   }
   else {
     DNSName hashedName = DNSName(toBase32Hex(hashed));
-    DNSName beforeName, afterName;
-    if (!decrement && mode >= 2)
+    DNSName beforeName;
+    DNSName afterName;
+    if (!decrement && mode >= 2) {
       beforeName = hashedName;
+    }
     ret=d_sd.db->getBeforeAndAfterNamesAbsolute(d_sd.domain_id, hashedName, unhashed, beforeName, afterName);
     before=fromBase32Hex(beforeName.toString());
     after=fromBase32Hex(afterName.toString());
@@ -880,7 +890,7 @@ bool PacketHandler::getNSEC3Hashes(bool narrow, const std::string& hashed, bool 
   return ret;
 }
 
-void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, const NSEC3PARAMRecordContent& ns3rc, bool narrow, int mode)
+void PacketHandler::addNSEC3(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& target, const DNSName& wildcard, const NSEC3PARAMRecordContent& nsec3param, bool narrow, int mode)
 {
   DLOG(SLOG(g_log<<"addNSEC3() mode="<<mode<<" auth="<<d_sd.qname()<<" target="<<target<<" wildcard="<<wildcard<<endl,
             d_slog->info(Logr::Debug, "addNSEC3()", "mode", Logging::Loggable(mode), "auth", Logging::Loggable(d_sd.qname()), "target", Logging::Loggable(target), "wildcard", Logging::Loggable(wildcard))));
@@ -905,45 +915,50 @@ void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const 
   }
 
   bool doNextcloser = false;
-  string before, after, hashed;
-  DNSName unhashed, closest;
+  string before;
+  string after;
+  string hashed;
+  DNSName unhashed;
+  DNSName closest;
 
   if (mode == 2 || mode == 3 || mode == 4) {
     closest=wildcard;
     closest.chopOff();
-  } else
+  } else {
     closest=target;
+  }
 
   // add matching NSEC3 RR
   if (mode != 3) {
     unhashed=(mode == 0 || mode == 1 || mode == 5) ? target : closest;
-    hashed=hashQNameWithSalt(ns3rc, unhashed);
+    hashed=hashQNameWithSalt(nsec3param, unhashed);
     DLOG(SLOG(g_log<<"1 hash: "<<toBase32Hex(hashed)<<" "<<unhashed<<endl,
               d_slog->info(Logr::Debug, "1 hash", "hash", Logging::Loggable(toBase32Hex(hashed)), "unhashed", Logging::Loggable(unhashed))));
 
     getNSEC3Hashes(narrow, hashed, false, unhashed, before, after, mode);
 
-    if (((mode == 0 && ns3rc.d_flags) ||  mode == 1) && (hashed != before)) {
+    if (((mode == 0 && nsec3param.d_flags != 0) || mode == 1) && (hashed != before)) {
       DLOG(SLOG(g_log<<"No matching NSEC3, do closest (provable) encloser"<<endl,
                 d_slog->info(Logr::Debug, "No matching NSEC3, do closest (provable) encloser")));
 
       bool doBreak = false;
-      DNSZoneRecord rr;
+      DNSZoneRecord dzr;
       while( closest.chopOff() && (closest != d_sd.qname()))  { // stop at SOA
-        B.lookup(QType(QType::ANY), closest, d_sd.domain_id, &p);
-        while (B.get(rr)) {
-          if (rr.auth) {
+        B.lookup(QType(QType::ANY), closest, d_sd.domain_id, &pkt);
+        while (B.get(dzr)) {
+          if (dzr.auth) {
             B.lookupEnd();
             doBreak = true;
             break;
           }
         }
-        if(doBreak)
+        if(doBreak) {
           break;
+        }
       }
       doNextcloser = true;
       unhashed=closest;
-      hashed=hashQNameWithSalt(ns3rc, unhashed);
+      hashed=hashQNameWithSalt(nsec3param, unhashed);
       DLOG(SLOG(g_log<<"1 hash: "<<toBase32Hex(hashed)<<" "<<unhashed<<endl,
                 d_slog->info(Logr::Debug, "1 hash", "hash", Logging::Loggable(toBase32Hex(hashed)), "unhashed", Logging::Loggable(unhashed))));
 
@@ -953,7 +968,7 @@ void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const 
     if (!after.empty()) {
       DLOG(SLOG(g_log<<"Done calling for matching, hashed: '"<<toBase32Hex(hashed)<<"' before='"<<toBase32Hex(before)<<"', after='"<<toBase32Hex(after)<<"'"<<endl,
                 d_slog->info(Logr::Debug, "Done calling for matching", "hash", Logging::Loggable(toBase32Hex(hashed)), "before", Logging::Loggable(toBase32Hex(before)), "after", Logging::Loggable(toBase32Hex(after)))));
-      emitNSEC3(p, r, ns3rc, unhashed, before, after, mode);
+      emitNSEC3(pkt, reply, nsec3param, unhashed, before, after, mode);
     }
   }
 
@@ -965,32 +980,32 @@ void PacketHandler::addNSEC3(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const 
     }
     while( next.chopOff() && !(next==closest));
 
-    hashed=hashQNameWithSalt(ns3rc, unhashed);
+    hashed=hashQNameWithSalt(nsec3param, unhashed);
     DLOG(SLOG(g_log<<"2 hash: "<<toBase32Hex(hashed)<<" "<<unhashed<<endl,
               d_slog->info(Logr::Debug, "2 hash", "hash", Logging::Loggable(toBase32Hex(hashed)), "unhashed", Logging::Loggable(unhashed))));
 
     getNSEC3Hashes(narrow, hashed, true, unhashed, before, after);
     DLOG(SLOG(g_log<<"Done calling for covering, hashed: '"<<toBase32Hex(hashed)<<"' before='"<<toBase32Hex(before)<<"', after='"<<toBase32Hex(after)<<"'"<<endl,
               d_slog->info(Logr::Debug, "Done calling for covering", "hash", Logging::Loggable(toBase32Hex(hashed)), "before", Logging::Loggable(toBase32Hex(before)), "after", Logging::Loggable(toBase32Hex(after)))));
-    emitNSEC3(p, r, ns3rc, unhashed, before, after, mode);
+    emitNSEC3(pkt, reply, nsec3param, unhashed, before, after, mode);
   }
 
   // wildcard denial
   if (mode == 2 || mode == 4) {
     unhashed=g_wildcarddnsname+closest;
 
-    hashed=hashQNameWithSalt(ns3rc, unhashed);
+    hashed=hashQNameWithSalt(nsec3param, unhashed);
     DLOG(SLOG(g_log<<"3 hash: "<<toBase32Hex(hashed)<<" "<<unhashed<<endl,
               d_slog->info(Logr::Debug, "3 hash", "hashed", Logging::Loggable(toBase32Hex(hashed)), "unhashed", Logging::Loggable(unhashed))));
 
     getNSEC3Hashes(narrow, hashed, (mode != 2), unhashed, before, after);
     DLOG(SLOG(g_log<<"Done calling for '*', hashed: '"<<toBase32Hex(hashed)<<"' before='"<<toBase32Hex(before)<<"', after='"<<toBase32Hex(after)<<"'"<<endl,
               d_slog->info(Logr::Debug, "Done calling for '*'", "hash", Logging::Loggable(toBase32Hex(hashed)), "before", Logging::Loggable(toBase32Hex(before)), "after", Logging::Loggable(toBase32Hex(after)))));
-    emitNSEC3(p, r, ns3rc, unhashed, before, after, mode);
+    emitNSEC3(pkt, reply, nsec3param, unhashed, before, after, mode);
   }
 }
 
-void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode)
+void PacketHandler::addNSEC(DNSPacket& /* pkt */, std::unique_ptr<DNSPacket>& reply, const DNSName& target, const DNSName& wildcard, int mode)
 {
   DLOG(SLOG(g_log<<"addNSEC() mode="<<mode<<" auth="<<d_sd.qname()<<" target="<<target<<" wildcard="<<wildcard<<endl,
             d_slog->info(Logr::Debug, "addNSEC()", "mode", Logging::Loggable(mode), "auth", Logging::Loggable(d_sd.qname()), "target", Logging::Loggable(target), "wildcard", Logging::Loggable(wildcard))));
@@ -999,6 +1014,12 @@ void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, c
     if(!B.getSOAUncached(d_sd.zonename, d_sd)) {
       DLOG(SLOG(g_log<<"Could not get SOA for domain"<<endl,
                 d_slog->info(Logr::Debug, "Could not get SOA for domain")));
+    }
+    if (d_sd.db == nullptr) {
+      // This return statement used to be part of the if() statement above,
+      // for getSOAUncached(), if successful, will have taken care of making
+      // sure d_sd.db is a valid pointer, but static analyzers are not aware
+      // of this and will complain about a possible nullptr dereference below.
       return;
     }
   }
@@ -1014,10 +1035,12 @@ void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, c
     return;
   }
 
-  DNSName before,after;
+  DNSName before;
+  DNSName after;
   d_sd.db->getBeforeAndAfterNames(d_sd.domain_id, d_sd.zonename, target, before, after);
-  if (mode != 5 || before == target)
-    emitNSEC(r, before, after, mode);
+  if (mode != 5 || before == target) {
+    emitNSEC(reply, before, after, mode);
+  }
 
   if (mode == 2 || mode == 4) {
     // wildcard NO-DATA or wildcard denial
@@ -1028,9 +1051,8 @@ void PacketHandler::addNSEC(DNSPacket& /* p */, std::unique_ptr<DNSPacket>& r, c
       closest.prependRawLabel("*");
     }
     d_sd.db->getBeforeAndAfterNames(d_sd.domain_id, d_sd.zonename, closest, before, after);
-    emitNSEC(r, before, after, mode);
+    emitNSEC(reply, before, after, mode);
   }
-  return;
 }
 
 /* Semantics:
@@ -1053,68 +1075,68 @@ How SQL backends implement this:
 
 */
 
-int PacketHandler::tryAutoPrimary(const DNSPacket& p)
+int PacketHandler::tryAutoPrimary(const DNSPacket& pkt)
 {
-  if(p.d_tcp) {
+  if(pkt.d_tcp) {
     // Do it right now if the client is TCP (rarely happens)
-    return tryAutoPrimarySynchronous(p, p.getTSIGKeyname());
+    return tryAutoPrimarySynchronous(pkt, pkt.getTSIGKeyname());
   }
-  else {
-    // Queue it if the client is on UDP; the communicator will invoke
-    // tryAutoPrimarySynchronous later.
-    Communicator.addTryAutoPrimaryRequest(p);
-    return RCode::NoError;
-  }
+  // Queue it if the client is on UDP; the communicator will invoke
+  // tryAutoPrimarySynchronous later.
+  Communicator.addTryAutoPrimaryRequest(pkt);
+  return RCode::NoError;
 }
 
-int PacketHandler::tryAutoPrimarySynchronous(const DNSPacket& p, const DNSName& tsigkeyname)
+int PacketHandler::tryAutoPrimarySynchronous(const DNSPacket& pkt, const DNSName& tsigkeyname)
 {
-  ComboAddress remote = p.getInnerRemote();
-  if(p.hasEDNSSubnet() && pdns::isAddressTrustedNotificationProxy(remote)) {
-    remote = p.getRealRemote().getNetwork();
+  ComboAddress remote = pkt.getInnerRemote();
+  if(pkt.hasEDNSSubnet() && pdns::isAddressTrustedNotificationProxy(remote)) {
+    remote = pkt.getRealRemote().getNetwork();
   }
   else {
-    remote = p.getInnerRemote();
+    remote = pkt.getInnerRemote();
   }
   remote.setPort(53);
 
   Resolver::res_t nsset;
   try {
     Resolver resolver(d_slog);
-    uint32_t theirserial;
-    resolver.getSoaSerial(remote, p.qdomain, &theirserial);
-    resolver.resolve(remote, p.qdomain, QType::NS, &nsset);
+    uint32_t theirserial{0};
+    resolver.getSoaSerial(remote, pkt.qdomain, &theirserial);
+    resolver.resolve(remote, pkt.qdomain, QType::NS, &nsset);
   }
   catch(ResolverException &re) {
-    SLOG(g_log<<Logger::Error<<"Error resolving SOA or NS for "<<p.qdomain<<" at: "<< remote <<": "<<re.reason<<endl,
-         d_slog->error(Logr::Error, re.reason, "Error resolving SOA or NS", "domain", Logging::Loggable(p.qdomain), "remote", Logging::Loggable(remote)));
+    SLOG(g_log<<Logger::Error<<"Error resolving SOA or NS for "<<pkt.qdomain<<" at: "<< remote <<": "<<re.reason<<endl,
+         d_slog->error(Logr::Error, re.reason, "Error resolving SOA or NS", "domain", Logging::Loggable(pkt.qdomain), "remote", Logging::Loggable(remote)));
     return RCode::ServFail;
   }
 
   // check if the returned records are NS records
   bool haveNS=false;
-  for(const auto& ns: nsset) {
-    if(ns.qtype==QType::NS)
+  for(const auto& nsrec: nsset) {
+    if(nsrec.qtype==QType::NS) {
       haveNS=true;
+    }
   }
 
   if(!haveNS) {
-    SLOG(g_log << Logger::Error << "While checking for autoprimary, did not find NS for " << p.qdomain << " at: " << remote << endl,
-         d_slog->info(Logr::Error, "While checking for autoprimary, did not find NS", "domain", Logging::Loggable(p.qdomain), "remote", Logging::Loggable(remote)));
+    SLOG(g_log << Logger::Error << "While checking for autoprimary, did not find NS for " << pkt.qdomain << " at: " << remote << endl,
+         d_slog->info(Logr::Error, "While checking for autoprimary, did not find NS", "domain", Logging::Loggable(pkt.qdomain), "remote", Logging::Loggable(remote)));
     return RCode::ServFail;
   }
 
-  string nameserver, account;
-  DNSBackend *db;
+  string nameserver;
+  string account;
+  DNSBackend *backend{nullptr};
 
   if (!::arg().mustDo("allow-unsigned-autoprimary") && tsigkeyname.empty()) {
-    SLOG(g_log << Logger::Error << "Received unsigned NOTIFY for " << p.qdomain << " from potential autoprimary " << remote << ". Refusing." << endl,
-         d_slog->info(Logr::Error, "Received unsigned NOTIFY", "domain", Logging::Loggable(p.qdomain), "potential autoprimary", Logging::Loggable(remote)));
+    SLOG(g_log << Logger::Error << "Received unsigned NOTIFY for " << pkt.qdomain << " from potential autoprimary " << remote << ". Refusing." << endl,
+         d_slog->info(Logr::Error, "Received unsigned NOTIFY", "domain", Logging::Loggable(pkt.qdomain), "potential autoprimary", Logging::Loggable(remote)));
     return RCode::Refused;
   }
 
-  ZoneName zonename(p.qdomain);
-  if (!B.autoPrimaryBackend(remote.toString(), zonename, nsset, &nameserver, &account, &db)) {
+  ZoneName zonename(pkt.qdomain);
+  if (!B.autoPrimaryBackend(remote.toString(), zonename, nsset, &nameserver, &account, &backend)) {
     if (g_slogStructured) {
       std::ostringstream oss;
       bool first{false};
@@ -1127,34 +1149,34 @@ int PacketHandler::tryAutoPrimarySynchronous(const DNSPacket& p, const DNSName& 
           oss << drr.content;
         }
       }
-      d_slog->info(Logr::Error, "Unable to find backend willing to host domain", "domain", Logging::Loggable(p.qdomain), "potential autoprimary", Logging::Loggable(remote), "remote nameservers", Logging::Loggable(oss.str()));
+      d_slog->info(Logr::Error, "Unable to find backend willing to host domain", "domain", Logging::Loggable(pkt.qdomain), "potential autoprimary", Logging::Loggable(remote), "remote nameservers", Logging::Loggable(oss.str()));
     }
     else {
-      g_log << Logger::Error << "Unable to find backend willing to host " << p.qdomain << " for potential autoprimary " << remote << ". Remote nameservers: " << endl;
-      for(const auto& rr: nsset) {
-        if(rr.qtype==QType::NS) {
-          g_log<<Logger::Error<<rr.content<<endl;
+      g_log << Logger::Error << "Unable to find backend willing to host " << pkt.qdomain << " for potential autoprimary " << remote << ". Remote nameservers: " << endl;
+      for(const auto& nsrec: nsset) {
+        if(nsrec.qtype==QType::NS) {
+          g_log<<Logger::Error<<nsrec.content<<endl;
         }
       }
     }
     return RCode::Refused;
   }
   try {
-    DomainInfo di;
-    if (!db->createSecondaryDomain(remote.toString(), zonename, nameserver, account, di, false)) {
+    DomainInfo info;
+    if (!backend->createSecondaryDomain(remote.toString(), zonename, nameserver, account, info, false)) {
       SLOG(g_log << Logger::Error << "Failed to create " << zonename << " for potential autoprimary " << remote << endl,
            d_slog->info(Logr::Error, "Failed to create zone for potential autoprimary", "zone", Logging::Loggable(zonename), "potential autoprimary", Logging::Loggable(remote)));
       return RCode::ServFail;
     }
-    g_zoneCache.add(zonename, di.id);
-    if (tsigkeyname.empty() == false) {
+    g_zoneCache.add(zonename, info.id);
+    if (!tsigkeyname.empty()) {
       vector<string> meta;
       meta.push_back(tsigkeyname.toStringNoDot());
-      db->setDomainMetadata(zonename, "AXFR-MASTER-TSIG", meta);
+      backend->setDomainMetadata(zonename, "AXFR-MASTER-TSIG", meta);
     }
     // Now that we have created the secondary, fetch its contents.
-    di.receivedNotify = true;
-    Communicator.addSecondaryCheckRequest(di, p.getInnerRemote());
+    info.receivedNotify = true;
+    Communicator.addSecondaryCheckRequest(info, pkt.getInnerRemote());
   }
   catch(PDNSException& ae) {
     SLOG(g_log << Logger::Error << "Database error trying to create " << zonename << " for potential autoprimary " << remote << ": " << ae.reason << endl,
@@ -1166,9 +1188,9 @@ int PacketHandler::tryAutoPrimarySynchronous(const DNSPacket& p, const DNSName& 
   return RCode::NoError;
 }
 
-int PacketHandler::processNotify(const DNSPacket& p)
+int PacketHandler::processNotify(const DNSPacket& pkt)
 {
-  ZoneName zonename(p.qdomain);
+  ZoneName zonename(pkt.qdomain);
   /* now what?
      was this notification from an approved address?
      was this notification approved by TSIG?
@@ -1177,40 +1199,40 @@ int PacketHandler::processNotify(const DNSPacket& p)
      if primary is higher -> do stuff
   */
 
-  SLOG(g_log<<Logger::Debug<<"Received NOTIFY for "<<zonename<<" from "<<p.getRemoteString()<<endl,
-       d_slog->info(Logr::Debug, "Received NOTIFY", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+  SLOG(g_log<<Logger::Debug<<"Received NOTIFY for "<<zonename<<" from "<<pkt.getRemoteString()<<endl,
+       d_slog->info(Logr::Debug, "Received NOTIFY", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
 
   if(!::arg().mustDo("secondary") && s_forwardNotify.empty()) {
-    SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << p.getRemoteString() << " but secondary support is disabled in the configuration" << endl,
-         d_slog->info(Logr::Warning, "Received NOTIFY but secondary support is currently disabled", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+    SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << pkt.getRemoteString() << " but secondary support is disabled in the configuration" << endl,
+         d_slog->info(Logr::Warning, "Received NOTIFY but secondary support is currently disabled", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
     return RCode::Refused;
   }
 
   // Sender verification
   //
-  if(!s_allowNotifyFrom.match(p.getInnerRemote()) || p.d_havetsig) {
-    if (p.d_havetsig && p.getTSIGKeyname().empty() == false) {
-        SLOG(g_log<<Logger::Notice<<"Received secure NOTIFY for "<<zonename<<" from "<<p.getRemoteString()<<", with TSIG key '"<<p.getTSIGKeyname()<<"'"<<endl,
-             d_slog->info(Logr::Notice, "Received secure NOTIFY", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString()), "tsig key", Logging::Loggable(p.getTSIGKeyname())));
+  if(!s_allowNotifyFrom.match(pkt.getInnerRemote()) || pkt.d_havetsig) {
+    if (pkt.d_havetsig && !pkt.getTSIGKeyname().empty()) {
+        SLOG(g_log<<Logger::Notice<<"Received secure NOTIFY for "<<zonename<<" from "<<pkt.getRemoteString()<<", with TSIG key '"<<pkt.getTSIGKeyname()<<"'"<<endl,
+             d_slog->info(Logr::Notice, "Received secure NOTIFY", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString()), "tsig key", Logging::Loggable(pkt.getTSIGKeyname())));
     } else {
-      SLOG(g_log<<Logger::Warning<<"Received NOTIFY for "<<zonename<<" from "<<p.getRemoteString()<<" but the remote is not providing a TSIG key or in allow-notify-from (Refused)"<<endl,
-           d_slog->info(Logr::Warning, "Received NOTIFY but remote is either not providing a TSIG key or not listed in allow-notify-from (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+      SLOG(g_log<<Logger::Warning<<"Received NOTIFY for "<<zonename<<" from "<<pkt.getRemoteString()<<" but the remote is not providing a TSIG key or in allow-notify-from (Refused)"<<endl,
+           d_slog->info(Logr::Warning, "Received NOTIFY but remote is either not providing a TSIG key or not listed in allow-notify-from (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
       return RCode::Refused;
     }
   }
 
-  if ((!::arg().mustDo("allow-unsigned-notify") && !p.d_havetsig) || p.d_havetsig) {
-    if (!p.d_havetsig) {
-      SLOG(g_log<<Logger::Warning<<"Received unsigned NOTIFY for "<<zonename<<" from "<<p.getRemoteString()<<" while a TSIG key was required (Refused)"<<endl,
-           d_slog->info(Logr::Warning, "Received unsigned NOTIFY while a TSIG key was required (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+  if ((!::arg().mustDo("allow-unsigned-notify") && !pkt.d_havetsig) || pkt.d_havetsig) {
+    if (!pkt.d_havetsig) {
+      SLOG(g_log<<Logger::Warning<<"Received unsigned NOTIFY for "<<zonename<<" from "<<pkt.getRemoteString()<<" while a TSIG key was required (Refused)"<<endl,
+           d_slog->info(Logr::Warning, "Received unsigned NOTIFY while a TSIG key was required (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
       return RCode::Refused;
     }
     vector<string> meta;
     if (B.getDomainMetadata(zonename,"AXFR-MASTER-TSIG",meta) && !meta.empty()) {
       DNSName expected{meta[0]};
-      if (p.getTSIGKeyname() != expected) {
-        SLOG(g_log<<Logger::Warning<<"Received secure NOTIFY for "<<zonename<<" from "<<p.getRemoteString()<<": expected TSIG key '"<<expected<<"', got '"<<p.getTSIGKeyname()<<"' (Refused)"<<endl,
-           d_slog->info(Logr::Warning, "Received secure NOTIFY with unexpected TSIG key (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString()), "expected", Logging::Loggable(expected), "key received", Logging::Loggable(p.getTSIGKeyname())));
+      if (pkt.getTSIGKeyname() != expected) {
+        SLOG(g_log<<Logger::Warning<<"Received secure NOTIFY for "<<zonename<<" from "<<pkt.getRemoteString()<<": expected TSIG key '"<<expected<<"', got '"<<pkt.getTSIGKeyname()<<"' (Refused)"<<endl,
+           d_slog->info(Logr::Warning, "Received secure NOTIFY with unexpected TSIG key (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString()), "expected", Logging::Loggable(expected), "key received", Logging::Loggable(pkt.getTSIGKeyname())));
         return RCode::Refused;
       }
     }
@@ -1218,52 +1240,52 @@ int PacketHandler::processNotify(const DNSPacket& p)
 
   // Domain verification
   //
-  DomainInfo di;
-  if(!B.getDomainInfo(zonename, di, false) || di.backend == nullptr) {
+  DomainInfo info;
+  if(!B.getDomainInfo(zonename, info, false) || info.backend == nullptr) {
     if(::arg().mustDo("autosecondary")) {
-      SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << p.getRemoteString() << " for which we are not authoritative, trying autoprimary" << endl,
-           d_slog->info(Logr::Warning, "Received NOTIFY for a zone for which we are not authoritative, trying autoprimary", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
-      return tryAutoPrimary(p);
+      SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << pkt.getRemoteString() << " for which we are not authoritative, trying autoprimary" << endl,
+           d_slog->info(Logr::Warning, "Received NOTIFY for a zone for which we are not authoritative, trying autoprimary", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
+      return tryAutoPrimary(pkt);
     }
-    SLOG(g_log<<Logger::Notice<<"Received NOTIFY for "<<zonename<<" from "<<p.getRemoteString()<<" for which we are not authoritative (Refused)"<<endl,
-         d_slog->info(Logr::Notice, "Received NOTIFY for a zone for which we are not authoritative (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+    SLOG(g_log<<Logger::Notice<<"Received NOTIFY for "<<zonename<<" from "<<pkt.getRemoteString()<<" for which we are not authoritative (Refused)"<<endl,
+         d_slog->info(Logr::Notice, "Received NOTIFY for a zone for which we are not authoritative (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
     return RCode::Refused;
   }
 
-  if(pdns::isAddressTrustedNotificationProxy(p.getInnerRemote())) {
-    if (di.primaries.empty()) {
-      SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from trusted-notification-proxy " << p.getRemoteString() << ", zone does not have any primaries defined (Refused)" << endl,
-           d_slog->info(Logr::Warning, "Received NOTIFY from trusted-notification-proxy, but zone does not have any primaries defined (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+  if(pdns::isAddressTrustedNotificationProxy(pkt.getInnerRemote())) {
+    if (info.primaries.empty()) {
+      SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from trusted-notification-proxy " << pkt.getRemoteString() << ", zone does not have any primaries defined (Refused)" << endl,
+           d_slog->info(Logr::Warning, "Received NOTIFY from trusted-notification-proxy, but zone does not have any primaries defined (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
       return RCode::Refused;
     }
-    SLOG(g_log<<Logger::Notice<<"Received NOTIFY for "<<zonename<<" from trusted-notification-proxy "<<p.getRemoteString()<<endl,
-         d_slog->info(Logr::Warning, "Received NOTIFY from trusted-notification-proxy", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+    SLOG(g_log<<Logger::Notice<<"Received NOTIFY for "<<zonename<<" from trusted-notification-proxy "<<pkt.getRemoteString()<<endl,
+         d_slog->info(Logr::Warning, "Received NOTIFY from trusted-notification-proxy", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
   }
-  else if (::arg().mustDo("primary") && di.isPrimaryType()) {
-    SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << p.getRemoteString() << " but we are primary (Refused)" << endl,
-         d_slog->info(Logr::Warning, "Received NOTIFY but we are primary (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+  else if (::arg().mustDo("primary") && info.isPrimaryType()) {
+    SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << pkt.getRemoteString() << " but we are primary (Refused)" << endl,
+         d_slog->info(Logr::Warning, "Received NOTIFY but we are primary (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
     return RCode::Refused;
   }
-  else if (!di.isPrimary(p.getInnerRemote())) {
-    SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << p.getRemoteString() << " which is not a primary (Refused)" << endl,
-         d_slog->info(Logr::Warning, "Received NOTIFY but not a primary zone (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
+  else if (!info.isPrimary(pkt.getInnerRemote())) {
+    SLOG(g_log << Logger::Warning << "Received NOTIFY for " << zonename << " from " << pkt.getRemoteString() << " which is not a primary (Refused)" << endl,
+         d_slog->info(Logr::Warning, "Received NOTIFY but not a primary zone (Refused)", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
     return RCode::Refused;
   }
 
   if(!s_forwardNotify.empty()) {
     set<string> forwardNotify(s_forwardNotify);
     for(const auto & forward : forwardNotify) {
-      SLOG(g_log<<Logger::Notice<<"Relaying notification of domain "<<zonename<<" from "<<p.getRemoteString()<<" to "<<forward<<endl,
-         d_slog->info(Logr::Notice, "Relaying notification", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString()), "to", Logging::Loggable(forward)));
+      SLOG(g_log<<Logger::Notice<<"Relaying notification of domain "<<zonename<<" from "<<pkt.getRemoteString()<<" to "<<forward<<endl,
+         d_slog->info(Logr::Notice, "Relaying notification", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString()), "to", Logging::Loggable(forward)));
       Communicator.notify(zonename,forward);
     }
   }
 
   if(::arg().mustDo("secondary")) {
-    SLOG(g_log<<Logger::Notice<<"Received NOTIFY for "<<zonename<<" from "<<p.getRemoteString()<<" - queueing check"<<endl,
-         d_slog->info(Logr::Notice, "Received NOTIFY, queueing check", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(p.getRemoteString())));
-    di.receivedNotify = true;
-    Communicator.addSecondaryCheckRequest(di, p.getInnerRemote());
+    SLOG(g_log<<Logger::Notice<<"Received NOTIFY for "<<zonename<<" from "<<pkt.getRemoteString()<<" - queueing check"<<endl,
+         d_slog->info(Logr::Notice, "Received NOTIFY, queueing check", "zone", Logging::Loggable(zonename), "from", Logging::Loggable(pkt.getRemoteString())));
+    info.receivedNotify = true;
+    Communicator.addSecondaryCheckRequest(info, pkt.getInnerRemote());
   }
   return RCode::NoError;
 }
@@ -1271,110 +1293,113 @@ int PacketHandler::processNotify(const DNSPacket& p)
 static bool validDNSName(const DNSName& name)
 {
   if (!g_8bitDNS) {
-    return name.has8bitBytes() == false;
+    return !name.has8bitBytes();
   }
   return true;
 }
 
-std::unique_ptr<DNSPacket> PacketHandler::question(DNSPacket& p)
+std::unique_ptr<DNSPacket> PacketHandler::question(DNSPacket& pkt)
 {
   std::unique_ptr<DNSPacket> ret{nullptr};
 
   if(d_pdl)
   {
-    ret=d_pdl->prequery(p);
-    if(ret)
+    ret=d_pdl->prequery(pkt);
+    if(ret) {
       return ret;
+    }
   }
 
-  if(p.d.rd) {
+  if(pkt.d.rd) {
     static AtomicCounter &rdqueries=*S.getPointer("rd-queries");
     rdqueries++;
   }
 
-  return doQuestion(p);
+  return doQuestion(pkt);
 }
 
 
-void PacketHandler::makeNXDomain(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard)
+void PacketHandler::makeNXDomain(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& target, const DNSName& wildcard)
 {
-  DNSZoneRecord rr;
-  rr=makeEditedDNSZRFromSOAData(d_dk, d_sd, DNSResourceRecord::AUTHORITY, d_slog);
-  rr.dr.d_ttl=d_sd.getNegativeTTL();
-  r->addRecord(std::move(rr));
+  DNSZoneRecord dzr;
+  dzr=makeEditedDNSZRFromSOAData(d_dk, d_sd, DNSResourceRecord::AUTHORITY, d_slog);
+  dzr.dr.d_ttl=d_sd.getNegativeTTL();
+  reply->addRecord(std::move(dzr));
 
   if(d_dnssec) {
-    addNSECX(p, r, target, wildcard, 4);
+    addNSECX(pkt, reply, target, wildcard, 4);
   }
 
-  r->setRcode(RCode::NXDomain);
+  reply->setRcode(RCode::NXDomain);
 }
 
-void PacketHandler::makeNOError(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& target, const DNSName& wildcard, int mode)
+void PacketHandler::makeNOError(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& target, const DNSName& wildcard, int mode)
 {
-  DNSZoneRecord rr;
-  rr=makeEditedDNSZRFromSOAData(d_dk, d_sd, DNSResourceRecord::AUTHORITY, d_slog);
-  rr.dr.d_ttl=d_sd.getNegativeTTL();
-  r->addRecord(std::move(rr));
+  DNSZoneRecord dzr;
+  dzr=makeEditedDNSZRFromSOAData(d_dk, d_sd, DNSResourceRecord::AUTHORITY, d_slog);
+  dzr.dr.d_ttl=d_sd.getNegativeTTL();
+  reply->addRecord(std::move(dzr));
 
   if(d_dnssec) {
-    addNSECX(p, r, target, wildcard, mode);
+    addNSECX(pkt, reply, target, wildcard, mode);
   }
 
   S.inc("noerror-packets");
-  S.ringAccount("noerror-queries", p.qdomain, p.qtype);
+  S.ringAccount("noerror-queries", pkt.qdomain, pkt.qtype);
 }
 
 
-bool PacketHandler::addDSforNS(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName& dsname)
+bool PacketHandler::addDSforNS(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName& dsname)
 {
   //cerr<<"Trying to find a DS for '"<<dsname<<"', domain_id = "<<d_sd.domain_id<<endl;
-  B.lookup(QType(QType::DS), dsname, d_sd.domain_id, &p);
-  DNSZoneRecord rr;
+  B.lookup(QType(QType::DS), dsname, d_sd.domain_id, &pkt);
+  DNSZoneRecord dzr;
   bool gotOne=false;
-  while(B.get(rr)) {
+  while(B.get(dzr)) {
     gotOne=true;
-    rr.dr.d_place = DNSResourceRecord::AUTHORITY;
-    r->addRecord(std::move(rr));
+    dzr.dr.d_place = DNSResourceRecord::AUTHORITY;
+    reply->addRecord(std::move(dzr));
   }
   return gotOne;
 }
 
-bool PacketHandler::tryReferral(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target, bool retargeted)
+bool PacketHandler::tryReferral(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName &target, bool retargeted)
 {
-  vector<DNSZoneRecord> rrset = getBestReferralNS(p, target);
-  if(rrset.empty())
+  vector<DNSZoneRecord> rrset = getBestReferralNS(pkt, target);
+  if(rrset.empty()) {
     return false;
+  }
 
   DNSName name = rrset.begin()->dr.d_name;
-  for(auto& rr: rrset) {
-    rr.dr.d_place=DNSResourceRecord::AUTHORITY;
-    r->addRecord(std::move(rr));
+  for(auto& rec: rrset) {
+    rec.dr.d_place=DNSResourceRecord::AUTHORITY;
+    reply->addRecord(std::move(rec));
   }
-  if(!retargeted)
-    r->setA(false);
+  if(!retargeted) {
+    reply->setA(false);
+  }
 
-  if(d_dnssec && !addDSforNS(p, r, name)) {
-    addNSECX(p, r, name, DNSName(), 1);
+  if(d_dnssec && !addDSforNS(pkt, reply, name)) {
+    addNSECX(pkt, reply, name, DNSName(), 1);
   }
 
   return true;
 }
 
-void PacketHandler::completeANYRecords(DNSPacket& p, std::unique_ptr<DNSPacket>& r, const DNSName &target)
+void PacketHandler::completeANYRecords(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, const DNSName &target)
 {
-  addNSECX(p, r, target, DNSName(), 5);
-  if(d_sd.qname() == p.qdomain) {
+  addNSECX(pkt, reply, target, DNSName(), 5);
+  if(d_sd.qname() == pkt.qdomain) {
     if(!isPresigned()) {
-      addDNSKEY(p, r);
-      addCDNSKEY(p, r, d_sd);
-      addCDS(p, r, d_sd);
+      addDNSKEY(pkt, reply);
+      addCDNSKEY(pkt, reply, d_sd);
+      addCDS(pkt, reply, d_sd);
     }
-    addNSEC3PARAM(p, r);
+    addNSEC3PARAM(pkt, reply);
   }
 }
 
-bool PacketHandler::tryAuthSignal(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target) // NOLINT(readability-identifier-length)
+bool PacketHandler::tryAuthSignal(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target)
 {
   DLOG(SLOG(g_log<<Logger::Warning<<"Let's try authenticated DNSSEC bootstrapping (RFC 9615) ..."<<endl,
             d_slog->info(Logr::Warning, "Let's try authenticated DNSSEC bootstrapping (RFC 9615) ...")));
@@ -1384,27 +1409,27 @@ bool PacketHandler::tryAuthSignal(DNSPacket& p, std::unique_ptr<DNSPacket>& r, D
 
   // Check that we're doing online signing in narrow mode (as we don't know next owner names)
   if(!isSecuredZone() || isPresigned()) {
-    SLOG(g_log << Logger::Warning << "Signaling zone '" << d_sd.zonename << "' must be secured (but not presigned!); synthesis disabled (" << target << "/" << p.qtype << " from " << p.getRemoteString() << ")" << endl,
-         d_slog->info(Logr::Warning, "Signaling zone must be secured (but not presigned!); synthesis disabled", "zone", Logging::Loggable(d_sd.zonename), "target", Logging::Loggable(p.qtype), "from", Logging::Loggable(p.getRemoteString())));
+    SLOG(g_log << Logger::Warning << "Signaling zone '" << d_sd.zonename << "' must be secured (but not presigned!); synthesis disabled (" << target << "/" << pkt.qtype << " from " << pkt.getRemoteString() << ")" << endl,
+         d_slog->info(Logr::Warning, "Signaling zone must be secured (but not presigned!); synthesis disabled", "zone", Logging::Loggable(d_sd.zonename), "target", Logging::Loggable(pkt.qtype), "from", Logging::Loggable(pkt.getRemoteString())));
     return false;
   }
   bool narrow{false};
   if (!d_dk.getNSEC3PARAM(d_sd.zonename, nullptr, &narrow) || !narrow) {
-    SLOG(g_log << Logger::Warning << "Signaling zone '" << d_sd.zonename << "' must use NSEC3 narrow; synthesis disabled (" << target << "/" << p.qtype << ")" << " from " << p.getRemoteString() << ")" << endl,
-         d_slog->info(Logr::Warning, "Signaling zone must use NSEC3 narrow; synthesis disabled", "zone", Logging::Loggable(d_sd.zonename), "target", Logging::Loggable(p.qtype), "from", Logging::Loggable(p.getRemoteString())));
+    SLOG(g_log << Logger::Warning << "Signaling zone '" << d_sd.zonename << "' must use NSEC3 narrow; synthesis disabled (" << target << "/" << pkt.qtype << ")" << " from " << pkt.getRemoteString() << ")" << endl,
+         d_slog->info(Logr::Warning, "Signaling zone must use NSEC3 narrow; synthesis disabled", "zone", Logging::Loggable(d_sd.zonename), "target", Logging::Loggable(pkt.qtype), "from", Logging::Loggable(pkt.getRemoteString())));
     return false;
   }
 
   // Check for prefix mismatch
   if(!target.hasLabels() || !pdns_iequals(target.getRawLabel(0), "_dsboot")) {
-    makeNOError(p, r, target, DNSName(), 0); // could be ENT
+    makeNOError(pkt, reply, target, DNSName(), 0); // could be ENT
     return true;
   }
 
   // Check for qtype match
-  if(!(p.qtype.getCode() == QType::CDS || p.qtype.getCode() == QType::CDNSKEY)) {
+  if(!(pkt.qtype.getCode() == QType::CDS || pkt.qtype.getCode() == QType::CDNSKEY)) {
     // We don't know at this point whether CDS/CDNSKEY exist, so let's add both to DoE type map
-    makeNOError(p, r, target, DNSName(), 6);
+    makeNOError(pkt, reply, target, DNSName(), 6);
     return true;
   }
 
@@ -1413,7 +1438,7 @@ bool PacketHandler::tryAuthSignal(DNSPacket& p, std::unique_ptr<DNSPacket>& r, D
   ZoneName zone = ZoneName(target.makeRelative(d_sd.zonename));
   zone.chopOff();
   // Zone must exist, but need not be secured (could be using front-sign setup)
-  if(!B.getAuth(zone, p.qtype, &zone_sd, true, &p) || zone_sd.zonename != zone) {
+  if(!B.getAuth(zone, pkt.qtype, &zone_sd, true, &pkt) || zone_sd.zonename != zone) {
     return false; // Bootstrap target zone unknown, NXDOMAIN at _dsboot is OK
   }
 
@@ -1421,47 +1446,48 @@ bool PacketHandler::tryAuthSignal(DNSPacket& p, std::unique_ptr<DNSPacket>& r, D
   bool haveOne = false;
   bool autoPublish = !d_dk.isPresigned(zone);
   std::string val;
-  if(p.qtype.getCode() == QType::CDS) {
+  if(pkt.qtype.getCode() == QType::CDS) {
     d_dk.getPublishCDS(zone, val);
     autoPublish &= !val.empty();
     if(autoPublish) {
-      haveOne = addCDS(p, r, zone_sd);
+      haveOne = addCDS(pkt, reply, zone_sd);
     }
-  } else if(p.qtype.getCode() == QType::CDNSKEY) {
+  } else if(pkt.qtype.getCode() == QType::CDNSKEY) {
     d_dk.getPublishCDNSKEY(zone, val);
     autoPublish &= !val.empty();
     if(autoPublish) {
-      haveOne = addCDNSKEY(p, r, zone_sd);
+      haveOne = addCDNSKEY(pkt, reply, zone_sd);
     }
   }
   if(!autoPublish) {
       DNSZoneRecord rec;
-      B.lookup(p.qtype.getCode(), DNSName(zone), zone_sd.domain_id, &p);
+      B.lookup(pkt.qtype.getCode(), DNSName(zone), zone_sd.domain_id, &pkt);
       while(B.get(rec)) {
-        rec.dr.d_name = p.qdomain;
-        r->addRecord(std::move(rec));
+        rec.dr.d_name = pkt.qdomain;
+        reply->addRecord(std::move(rec));
         haveOne=true;
       }
     }
   if(!haveOne) {
-    makeNOError(p, r, target, DNSName(), 6); // other type might exist
+    makeNOError(pkt, reply, target, DNSName(), 6); // other type might exist
   }
   return true;
 }
 
-bool PacketHandler::tryDNAME(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target)
+bool PacketHandler::tryDNAME(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target)
 {
-  if(!d_doDNAME)
+  if(!d_doDNAME) {
     return false;
+  }
   DLOG(SLOG(g_log<<Logger::Warning<<"Let's try DNAME.."<<endl,
             d_slog->info(Logr::Warning, "Let's try DNAME...")));
   vector<DNSZoneRecord> rrset;
   try {
-    getBestDNAMESynth(p, target, rrset);
+    getBestDNAMESynth(pkt, target, rrset);
     if(!rrset.empty()) {
       for (auto& record : rrset) {
         record.dr.d_place = DNSResourceRecord::ANSWER;
-        r->addRecord(std::move(record));
+        reply->addRecord(std::move(record));
       }
       return true;
     }
@@ -1471,21 +1497,22 @@ bool PacketHandler::tryDNAME(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSNam
     if(!rrset.empty()) {
       for (auto& record : rrset) {
         record.dr.d_place = DNSResourceRecord::ANSWER;
-        r->addRecord(std::move(record));
+        reply->addRecord(std::move(record));
       }
     }
     throw e;
   }
   return false;
 }
-bool PacketHandler::tryWildcard(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNSName &target, DNSName &wildcard, bool& retargeted, bool& nodata)
+bool PacketHandler::tryWildcard(DNSPacket& pkt, std::unique_ptr<DNSPacket>& reply, DNSName &target, DNSName &wildcard, bool& retargeted, bool& nodata)
 {
   retargeted = nodata = false;
   DNSName bestmatch;
 
   vector<DNSZoneRecord> rrset;
-  if(!getBestWildcard(p, target, wildcard, &rrset))
+  if(!getBestWildcard(pkt, target, wildcard, &rrset)) {
     return false;
+  }
 
   if(rrset.empty()) {
     DLOG(SLOG(g_log<<"Wildcard matched something, but not of the correct type"<<endl,
@@ -1494,21 +1521,21 @@ bool PacketHandler::tryWildcard(DNSPacket& p, std::unique_ptr<DNSPacket>& r, DNS
   }
   else {
     bestmatch = target;
-    for(auto& rr: rrset) {
-      rr.wildcardname = rr.dr.d_name;
-      rr.dr.d_name = bestmatch;
+    for(auto& rec: rrset) {
+      rec.wildcardname = rec.dr.d_name;
+      rec.dr.d_name = bestmatch;
 
-      if(rr.dr.d_type == QType::CNAME)  {
+      if(rec.dr.d_type == QType::CNAME)  {
         retargeted=true;
-        target=getRR<CNAMERecordContent>(rr.dr)->getTarget();
+        target=getRR<CNAMERecordContent>(rec.dr)->getTarget();
       }
 
-      rr.dr.d_place=DNSResourceRecord::ANSWER;
-      r->addRecord(std::move(rr));
+      rec.dr.d_place=DNSResourceRecord::ANSWER;
+      reply->addRecord(std::move(rec));
     }
   }
   if(d_dnssec && !nodata) {
-    addNSECX(p, r, bestmatch, wildcard, 3);
+    addNSECX(pkt, reply, bestmatch, wildcard, 3);
   }
 
   return true;
@@ -1725,7 +1752,7 @@ std::unique_ptr<DNSPacket> PacketHandler::doQuestionInner(DNSPacket& pkt)
 
 bool PacketHandler::opcodeQueryInner(DNSPacket& pkt, queryState &state)
 {
-  state.r=pkt.replyPacket();  // generate an empty reply packet, possibly with TSIG details inside
+  state.reply=pkt.replyPacket();  // generate an empty reply packet, possibly with TSIG details inside
 
 #if 0
   SLOG(g_log<<Logger::Warning<<"Query for '"<<pkt.qdomain<<"' "<<pkt.qtype.toString()<<" from "<<pkt.getRemoteString()<< " (tcp="<<pkt.d_tcp<<")"<<endl,
@@ -1733,7 +1760,7 @@ bool PacketHandler::opcodeQueryInner(DNSPacket& pkt, queryState &state)
 #endif
 
   if(pkt.qtype.getCode()==QType::IXFR) {
-    state.r->setRcode(RCode::Refused);
+    state.reply->setRcode(RCode::Refused);
     return false;
   }
 
@@ -1741,25 +1768,25 @@ bool PacketHandler::opcodeQueryInner(DNSPacket& pkt, queryState &state)
 
   // catch chaos qclass requests
   if(pkt.qclass == QClass::CHAOS) {
-    return doChaosRequest(pkt,state.r,state.target) != 0;
+    return doChaosRequest(pkt,state.reply,state.target) != 0;
   }
 
   // we only know about qclass IN (and ANY), send Refused for everything else.
   if(pkt.qclass != QClass::IN && pkt.qclass!=QClass::ANY) {
-    state.r->setRcode(RCode::Refused);
+    state.reply->setRcode(RCode::Refused);
     return false;
   }
 
   // send TC for udp ANY query if any-to-tcp is enabled.
   if(pkt.qtype.getCode() == QType::ANY && !pkt.d_tcp && g_anyToTcp) {
-    state.r->d.tc = 1;
-    state.r->commitD();
+    state.reply->d.tc = 1;
+    state.reply->commitD();
     return false;
   }
 
   // for qclass ANY the response should never be authoritative unless the response covers all classes.
   if(pkt.qclass==QClass::ANY) {
-    state.r->setA(false);
+    state.reply->setA(false);
   }
 
   int retargetcount{0};
@@ -1773,8 +1800,8 @@ bool PacketHandler::opcodeQueryInner(DNSPacket& pkt, queryState &state)
     if (retargetcount > 10) {
       SLOG(g_log<<Logger::Warning<<"Abort CNAME chain resolution after "<<--retargetcount<<" redirects, sending out servfail. Initial query: '"<<pkt.qdomain<<"'"<<endl,
            d_slog->info(Logr::Warning, "Aborting CNAME chain resolution; sending servfail", "query", Logging::Loggable(pkt.qdomain), "redirects", Logging::Loggable(--retargetcount)));
-      state.r=pkt.replyPacket();
-      state.r->setRcode(RCode::ServFail);
+      state.reply=pkt.replyPacket();
+      state.reply->setRcode(RCode::ServFail);
       return false;
     }
   }
@@ -1785,7 +1812,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
 {
   DNSZoneRecord zrr;
 
-  if (retargeted && !d_doResolveAcrossZones && !state.target.isPartOf(state.r->qdomainzone)) {
+  if (retargeted && !d_doResolveAcrossZones && !state.target.isPartOf(state.reply->qdomainzone)) {
     // We are following a retarget outside the initial zone (and do not need to check getAuth to know this). Config asked us not to do that.
     // This is a performance optimization, the generic case is checked after getAuth below.
     return true;
@@ -1800,8 +1827,8 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
     DLOG(SLOG(g_log<<Logger::Error<<"We have no authority over zone '"<<state.target<<"'"<<endl,
               d_slog->info(Logr::Error, "We have no authority over zone", "zone", Logging::Loggable(state.target))));
     if (!retargeted) {
-      state.r->setA(false); // drop AA if we never had a SOA in the first place
-      state.r->setRcode(RCode::Refused); // send REFUSED - but only on empty 'no idea'
+      state.reply->setA(false); // drop AA if we never had a SOA in the first place
+      state.reply->setRcode(RCode::Refused); // send REFUSED - but only on empty 'no idea'
     }
     return true;
   }
@@ -1809,8 +1836,8 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
             d_slog->info(Logr::Error, "We have authority", "zone", Logging::Loggable(d_sd.qname()), "domain id", Logging::Loggable(d_sd.domain_id), "zonename", Logging::Loggable(d_sd.zonename))));
 
   if (!retargeted) {
-    state.r->qdomainzone = d_sd.zonename;
-  } else if (!d_doResolveAcrossZones && state.r->qdomainzone.operator const DNSName&() != d_sd.qname()) {
+    state.reply->qdomainzone = d_sd.zonename;
+  } else if (!d_doResolveAcrossZones && state.reply->qdomainzone.operator const DNSName&() != d_sd.qname()) {
     // We are following a retarget outside the initial zone. Config asked us not to do that.
     return true;
   }
@@ -1823,24 +1850,24 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
     if(!isPresigned()) {
       switch (pkt.qtype.getCode()) {
       case QType::DNSKEY:
-        if(addDNSKEY(pkt, state.r)) {
+        if(addDNSKEY(pkt, state.reply)) {
           return true;
         }
         break;
       case QType::CDNSKEY:
-        if(addCDNSKEY(pkt, state.r, d_sd)) {
+        if(addCDNSKEY(pkt, state.reply, d_sd)) {
           return true;
         }
         break;
       case QType::CDS:
-        if(addCDS(pkt, state.r, d_sd)) {
+        if(addCDS(pkt, state.reply, d_sd)) {
           return true;
         }
         break;
       }
     }
     if(pkt.qtype.getCode() == QType::NSEC3PARAM) {
-      if(addNSEC3PARAM(pkt,state.r)) {
+      if(addNSEC3PARAM(pkt,state.reply)) {
         return true;
       }
     }
@@ -1848,14 +1875,14 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
 
   if(pkt.qtype.getCode() == QType::SOA && d_sd.qname()==pkt.qdomain) {
     zrr=makeEditedDNSZRFromSOAData(d_dk, d_sd, DNSResourceRecord::ANSWER, d_slog);
-    state.r->addRecord(std::move(zrr));
+    state.reply->addRecord(std::move(zrr));
     return true;
   }
 
   // this TRUMPS a cname!
   if(d_dnssec && pkt.qtype.getCode() == QType::NSEC && !d_dk.getNSEC3PARAM(d_sd.zonename, nullptr)) {
-    addNSEC(pkt, state.r, state.target, DNSName(), 5);
-    if (!state.r->isEmpty()) {
+    addNSEC(pkt, state.reply, state.target, DNSName(), 5);
+    if (!state.reply->isEmpty()) {
       return true;
     }
   }
@@ -1864,13 +1891,13 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
   if(pkt.qtype.getCode() == QType::RRSIG) {
     SLOG(g_log<<Logger::Info<<"Direct RRSIG query for "<<state.target<<" from "<<pkt.getRemoteString()<<endl,
          d_slog->info(Logr::Info, "Direct RRSIG query", "query", Logging::Loggable(state.target), "from", Logging::Loggable(pkt.getRemoteString())));
-    state.r->setRcode(RCode::Refused);
+    state.reply->setRcode(RCode::Refused);
     return true;
   }
 
   DLOG(SLOG(g_log<<"Checking for referrals first, unless this is a DS query"<<endl,
             d_slog->info(Logr::Debug, "Checking for referrals first, unless this is a DS query")));
-  if(pkt.qtype.getCode() != QType::DS && tryReferral(pkt, state.r, state.target, retargeted)) {
+  if(pkt.qtype.getCode() != QType::DS && tryReferral(pkt, state.reply, state.target, retargeted)) {
     return true;
   }
 
@@ -1922,8 +1949,8 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
         catch(std::exception &e) {
           B.lookupEnd();              // don't leave DB handle in bad state
 
-          state.r=pkt.replyPacket();
-          state.r->setRcode(RCode::ServFail);
+          state.reply=pkt.replyPacket();
+          state.reply->setRcode(RCode::ServFail);
           return false;
         }
       }
@@ -1957,7 +1984,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
         continue;
       }
       // DNSProxy::completePacket(), in its current state, can only process one
-      // alias if !state.r->d_tcp, so ignore any further ALIAS results (but
+      // alias if !state.reply->d_tcp, so ignore any further ALIAS results (but
       // warn about them)
       if (haveAlias.empty()) {
         haveAlias=getRR<ALIASRecordContent>(zrr.dr)->getContent();
@@ -1987,15 +2014,15 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
   if(pkt.qtype.getCode() == QType::DS && weHaveUnauth &&  !weDone && !weRedirected) {
     DLOG(SLOG(g_log<<"Q for DS of a name for which we do have NS, but for which we don't have DS; need to provide an AUTH answer that shows we don't"<<endl,
               d_slog->info(Logr::Debug, "Query for DS of a name for which we do have NS, but don't have any DS; need to provide an AUTH answer that shows this")));
-    makeNOError(pkt, state.r, state.target, DNSName(), 1);
+    makeNOError(pkt, state.reply, state.target, DNSName(), 1);
     return true;
   }
 
   if(!haveAlias.empty() && (!weDone || pkt.qtype.getCode() == QType::ANY)) {
     DLOG(SLOG(g_log<<Logger::Warning<<"Found nothing that matched for '"<<state.target<<"', but did get alias to '"<<haveAlias<<"', referring"<<endl,
               d_slog->info(Logr::Warning, "Found nothing that matched, but got alias, referring", "query", Logging::Loggable(state.target), "alias", Logging::Loggable(haveAlias))));
-    DP->completePacket(state.r, haveAlias, state.target, aliasScopeMask);
-    state.r = nullptr;
+    DP->completePacket(state.reply, haveAlias, state.target, aliasScopeMask);
+    state.reply = nullptr;
     return false;
   }
 
@@ -2027,7 +2054,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
     if(doReferral) {
       DLOG(SLOG(g_log<<"DS query found no direct result, trying referral now"<<endl,
                 d_slog->info(Logr::Debug, "DS query found no direct result, trying referral now")));
-      if(tryReferral(pkt, state.r, state.target, retargeted)) {
+      if(tryReferral(pkt, state.reply, state.target, retargeted)) {
         DLOG(SLOG(g_log<<"Got referral for DS query"<<endl,
                   d_slog->info(Logr::Debug, "Got referral for DS query")));
         return true;
@@ -2041,36 +2068,36 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
     bool wereRetargeted{false};
     bool nodata{false};
     DNSName wildcard;
-    if(tryWildcard(pkt, state.r, state.target, wildcard, wereRetargeted, nodata)) {
+    if(tryWildcard(pkt, state.reply, state.target, wildcard, wereRetargeted, nodata)) {
       if(wereRetargeted) {
         if (!retargeted) {
-          state.r->qdomainwild=std::move(wildcard);
+          state.reply->qdomainwild=std::move(wildcard);
         }
         state.retargeted = true;
         return true;
       }
       if(nodata) {
-        makeNOError(pkt, state.r, state.target, wildcard, 2);
+        makeNOError(pkt, state.reply, state.target, wildcard, 2);
       }
 
       return true;
     }
     try {
-      if (tryDNAME(pkt, state.r, state.target)) {
+      if (tryDNAME(pkt, state.reply, state.target)) {
         state.retargeted = true;
         return true;
       }
     } catch (const std::range_error &e) {
       // We couldn't make a CNAME.....
-      state.r->setRcode(RCode::YXDomain);
+      state.reply->setRcode(RCode::YXDomain);
       return true;
     }
-    if(tryAuthSignal(pkt, state.r, state.target)) {
+    if(tryAuthSignal(pkt, state.reply, state.target)) {
       return true;
     }
 
     if (!(((pkt.qtype.getCode() == QType::CNAME) || (pkt.qtype.getCode() == QType::ANY)) && retargeted)) {
-      makeNXDomain(pkt, state.r, state.target, wildcard);
+      makeNXDomain(pkt, state.reply, state.target, wildcard);
     }
 
     return true;
@@ -2079,7 +2106,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
   if(weRedirected) {
     for(auto& loopRR: rrset) {
       if(loopRR.dr.d_type == QType::CNAME) {
-        state.r->addRecord(DNSZoneRecord(loopRR));
+        state.reply->addRecord(DNSZoneRecord(loopRR));
         state.target = getRR<CNAMERecordContent>(loopRR.dr)->getTarget();
         state.retargeted = true;
         return true;
@@ -2102,18 +2129,18 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
       }
 #endif
       if ((pkt.qtype.getCode() == QType::ANY || loopRR.dr.d_type == pkt.qtype.getCode()) && loopRR.auth) {
-        state.r->addRecord(DNSZoneRecord(loopRR));
+        state.reply->addRecord(DNSZoneRecord(loopRR));
         haveRecords = true;
       }
     }
 
     if (haveRecords) {
       if(d_dnssec && pkt.qtype.getCode() == QType::ANY) {
-        completeANYRecords(pkt, state.r, state.target);
+        completeANYRecords(pkt, state.reply, state.target);
       }
     }
     else {
-      makeNOError(pkt, state.r, state.target, DNSName(), 0);
+      makeNOError(pkt, state.reply, state.target, DNSName(), 0);
     }
 
     return true;
@@ -2121,7 +2148,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
   else if(weHaveUnauth) {
     DLOG(SLOG(g_log<<"Have unauth data, so need to hunt for best NS records"<<endl,
               d_slog->info(Logr::Debug, "Have unauth data, searching for best NS record")));
-    if (tryReferral(pkt, state.r, state.target, retargeted)) {
+    if (tryReferral(pkt, state.reply, state.target, retargeted)) {
       return true;
     }
     // check whether this could be fixed easily
@@ -2139,7 +2166,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
   else {
     DLOG(SLOG(g_log<<"Have some data, but not the right data"<<endl,
               d_slog->info(Logr::Debug, "Have some data, but not the right data")));
-    makeNOError(pkt, state.r, state.target, DNSName(), 0);
+    makeNOError(pkt, state.reply, state.target, DNSName(), 0);
   }
   return true;
 }
@@ -2150,28 +2177,28 @@ std::unique_ptr<DNSPacket> PacketHandler::opcodeQuery(DNSPacket& pkt, bool noCac
   state.noCache = noCache;
 
   if (opcodeQueryInner(pkt, state)) {
-    doAdditionalProcessing(pkt, state.r);
+    doAdditionalProcessing(pkt, state.reply);
 
     // now that all processing is done, span and view may have been set, so we copy them
-    state.r->d_span = pkt.d_span;
-    state.r->d_view = pkt.d_view;
+    state.reply->d_span = pkt.d_span;
+    state.reply->d_view = pkt.d_view;
 
-    for(const auto& loopRR: state.r->getRRS()) {
+    for(const auto& loopRR: state.reply->getRRS()) {
       if (loopRR.scopeMask != 0) {
         state.noCache=true;
         break;
       }
     }
     if (state.doSigs) {
-      addRRSigs(d_dk, B, state.authSet, state.r->getRRS(), &pkt);
+      addRRSigs(d_dk, B, state.authSet, state.reply->getRRS(), &pkt);
     }
 
     if (PC.enabled() && !state.noCache && pkt.couldBeCached()) {
-      PC.insert(pkt, *state.r, state.r->getMinTTL(), pkt.d_view); // in the packet cache
+      PC.insert(pkt, *state.reply, state.reply->getMinTTL(), pkt.d_view); // in the packet cache
     }
   }
 
-  return std::move(state.r);
+  return std::move(state.reply);
 }
 
 std::unique_ptr<DNSPacket> PacketHandler::opcodeNotify(DNSPacket& pkt, bool /* noCache */)
