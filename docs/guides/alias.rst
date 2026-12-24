@@ -84,7 +84,13 @@ When set to 'ignore-errors', an unresolvable ALIAS target will be omitted from t
 ALIAS and DNSSEC
 ----------------
 
-Starting with the PowerDNS Authoritative Server 4.0.0, DNSSEC 'washing'
-of ALIAS records is supported on AXFR (**not** on live-signing). Set
-``outgoing-axfr-expand-alias`` to 'yes' and enable DNSSEC for the zone
-on the primary. PowerDNS will sign the A/AAAA records during the AXFR.
+Starting with the PowerDNS Authoritative Server 4.0.0, DNSSEC 'washing' of
+ALIAS records is supported on AXFR. Set ``outgoing-axfr-expand-alias`` to
+'yes' and enable DNSSEC for the zone on the primary. PowerDNS will sign the
+A/AAAA records during the AXFR. Starting with PowerDNS Authoritative Server
+5.2.0, live-signing is also supported.
+
+.. warning::
+  When live-signing, the ALIAS target is assumed to have both A and AAAA records.
+  If it only has one of the two, a query for the missing type is answered with an empty NOERROR response, which a validating resolver will consider to be invalid.
+  Queries for the type which does exist are not affected.
