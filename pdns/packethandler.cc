@@ -68,6 +68,30 @@ extern string g_programname;
 const std::shared_ptr<CDNSKEYRecordContent> PacketHandler::s_deleteCDNSKEYContent = std::make_shared<CDNSKEYRecordContent>("0 3 0 AA==");
 const std::shared_ptr<CDSRecordContent> PacketHandler::s_deleteCDSContent = std::make_shared<CDSRecordContent>("0 0 0 00");
 
+// Return whether a record of type rectype is a valid answer to a query for
+// querytype.
+static bool
+mayUseRecord(const uint16_t rectype, const QType& querytype)
+{
+  // Never allow ENT.
+  if (rectype == QType::ENT) {
+    return false;
+  }
+  // Always allow CNAME, even when not querying for it.
+  if (rectype == QType::CNAME) {
+    return true;
+  }
+  // Allow a record of the request type.
+  if (rectype == querytype.getCode()) {
+    return true;
+  }
+  // Allow all records but RRSIG in answer to ANY queries.
+  if (querytype.getCode() == QType::ANY) {
+    return rectype != QType::RRSIG;
+  }
+  return false;
+}
+
 PacketHandler::PacketHandler(Logr::log_t slog) :
   B(g_programname), d_dk(slog, &B)
 {
@@ -426,7 +450,7 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
         if (!rec) {
           continue;
         }
-        if(rec->d_type == QType::CNAME || rec->d_type == p.qtype.getCode() || (p.qtype.getCode() == QType::ANY && rec->d_type != QType::RRSIG)) {
+        if (mayUseRecord(rec->d_type, p.qtype)) {
           //    noCache=true;
           DLOG(SLOG(g_log<<"Executing Lua: '"<<rec->getCode()<<"'"<<endl,
                     d_slog->info(Logr::Debug, "Executing Lua", "code", Logging::Loggable(rec->getCode()))));
@@ -454,7 +478,7 @@ bool PacketHandler::getBestWildcard(DNSPacket& p, const DNSName &target, DNSName
       }
       else
 #endif
-      if(rr.dr.d_type != QType::ENT && (rr.dr.d_type == p.qtype.getCode() || rr.dr.d_type == QType::CNAME || (p.qtype.getCode() == QType::ANY && rr.dr.d_type != QType::RRSIG))) {
+      if (mayUseRecord(rr.dr.d_type, p.qtype)) {
         if (rr.dr.d_type == QType::CNAME) {
           haveCNAME = true;
           ret->clear();
@@ -1889,7 +1913,7 @@ bool PacketHandler::opcodeQueryInner2(DNSPacket& pkt, queryState &state, bool re
       if (!rec) {
         continue;
       }
-      if(rec->d_type == QType::CNAME || rec->d_type == pkt.qtype.getCode() || (pkt.qtype.getCode() == QType::ANY && rec->d_type != QType::RRSIG)) {
+      if (mayUseRecord(rec->d_type, pkt.qtype)) {
         state.noCache=true;
         try {
           auto recvec=luaSynth(d_slog, rec->getCode(), state.target, zrr, d_sd.qname(), pkt, rec->d_type, s_LUA);
