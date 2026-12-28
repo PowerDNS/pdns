@@ -1883,6 +1883,8 @@ bool assignOutgoingUDPQueryToBackend(std::shared_ptr<DownstreamState>& downstrea
   }
 
   if (doh && !dnsQuestion.ids.d_packet) {
+    /* we are saving the packet AFTER potentially adding a proxy protocol payload,
+       so we need to drop it if we revert that change */
     dnsQuestion.ids.d_packet = std::make_unique<PacketBuffer>(query);
   }
 
@@ -1940,6 +1942,9 @@ bool assignOutgoingUDPQueryToBackend(std::shared_ptr<DownstreamState>& downstrea
           // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
           query.erase(query.begin(), query.begin() + static_cast<ssize_t>(proxyProtocolPayloadSize));
           dnsQuestion.ids.d_proxyProtocolPayloadSize = 0;
+          /* clear the copy of the query since it was done after adding the proxy protocol
+             payload */
+          dnsQuestion.ids.d_packet.reset();
         }
         /* restore the existing ID */
         memcpy(query.data(), &queryID, sizeof(queryID));
