@@ -39,6 +39,8 @@ FreeBSD
 
 dnsdist is also available in `FreeBSD ports <https://www.freshports.org/dns/dnsdist/>`_.
 
+.. _Installing-from-source:
+
 Installing from Source
 ----------------------
 
