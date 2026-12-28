@@ -1320,7 +1320,26 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
         return (receivedQuery, message)
 
     @classmethod
-    def sendDOH3Query(cls, port, baseurl, query, response=None, timeout=2.0, caFile=None, useQueue=True, rawQuery=False, fromQueue=None, toQueue=None, connection=None, serverName=None, post=False, customHeaders=None, rawResponse=False, passExceptions=False):
+    def sendDOH3Query(
+        cls,
+        port,
+        baseurl,
+        query,
+        response=None,
+        timeout=2.0,
+        caFile=None,
+        useQueue=True,
+        rawQuery=False,
+        fromQueue=None,
+        toQueue=None,
+        connection=None,
+        serverName=None,
+        post=False,
+        customHeaders=None,
+        rawResponse=False,
+        passExceptions=False,
+        delayedFin=False,
+    ):
 
         if response:
             if toQueue:
@@ -1344,6 +1363,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
                 additional_headers=customHeaders,
                 raw_response=rawResponse,
                 raw_query=rawQuery,
+                delayed_fin=delayedFin,
             )
 
         try:
@@ -1359,6 +1379,7 @@ class DNSDistTest(AssertEqualDNSMessageMixin, unittest.TestCase):
                 additional_headers=customHeaders,
                 raw_response=rawResponse,
                 raw_query=rawQuery,
+                delayed_fin=delayedFin,
             )
         except doqclient.StreamResetError as e:
           if passExceptions:
