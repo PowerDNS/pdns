@@ -1727,14 +1727,14 @@ static void addRingEntryToList(std::unique_ptr<dnsdist_ffi_ring_entry_list_t>& l
   constexpr bool response = std::is_same_v<T, Rings::Response>;
   if constexpr (!response) {
 #if defined(DNSDIST_RINGS_WITH_MACADDRESS)
-    dnsdist_ffi_ring_entry_list_t::entry tmp{entry.name.toString(), entry.requestor.toStringWithPort(), entry.hasmac ? std::string(reinterpret_cast<const char*>(entry.macaddress.data()), entry.macaddress.size()) : std::string(), std::string(), entry.dh, age, 0, entry.size, entry.qtype, entry.protocol, response};
+    dnsdist_ffi_ring_entry_list_t::entry tmp{entry.name.toLogStringTrailingDot(), entry.requestor.toStringWithPort(), entry.hasmac ? std::string(reinterpret_cast<const char*>(entry.macaddress.data()), entry.macaddress.size()) : std::string(), std::string(), entry.dh, age, 0, entry.size, entry.qtype, entry.protocol, response};
 #else
-    dnsdist_ffi_ring_entry_list_t::entry tmp{entry.name.toString(), entry.requestor.toStringWithPort(), std::string(), std::string(), entry.dh, age, 0, entry.size, entry.qtype, entry.protocol, response};
+    dnsdist_ffi_ring_entry_list_t::entry tmp{entry.name.toLogStringTrailingDot(), entry.requestor.toStringWithPort(), std::string(), std::string(), entry.dh, age, 0, entry.size, entry.qtype, entry.protocol, response};
 #endif
     list->d_entries.push_back(std::move(tmp));
   }
   else {
-    dnsdist_ffi_ring_entry_list_t::entry tmp{entry.name.toString(), entry.requestor.toStringWithPort(), std::string(), entry.ds.toStringWithPort(), entry.dh, age, entry.usec, entry.size, entry.qtype, entry.protocol, response};
+    dnsdist_ffi_ring_entry_list_t::entry tmp{entry.name.toLogStringTrailingDot(), entry.requestor.toStringWithPort(), std::string(), entry.ds.toStringWithPort(), entry.dh, age, entry.usec, entry.size, entry.qtype, entry.protocol, response};
     list->d_entries.push_back(std::move(tmp));
   }
 }
@@ -1750,15 +1750,27 @@ size_t dnsdist_ffi_ring_get_entries(dnsdist_ffi_ring_entry_list_t** out)
 
   for (const auto& shard : g_rings.d_shards) {
     {
-      auto ql = shard->queryRing.lock();
-      for (const auto& entry : *ql) {
-        addRingEntryToList(list, now, entry);
+      auto queryRingLock = shard->queryRing.lock();
+      for (const auto& entry : *queryRingLock) {
+        try {
+          addRingEntryToList(list, now, entry);
+        }
+        catch (const std::exception& exp) {
+          VERBOSESLOG(infolog("Error processing query ring entry: %s", exp.what()),
+                      getLogger(__func__)->error(Logr::Info, exp.what(), "Error processing query ring entry"));
+        }
       }
     }
     {
-      auto rl = shard->respRing.lock();
-      for (const auto& entry : *rl) {
-        addRingEntryToList(list, now, entry);
+      auto responseRingLock = shard->respRing.lock();
+      for (const auto& entry : *responseRingLock) {
+        try {
+          addRingEntryToList(list, now, entry);
+        }
+        catch (const std::exception& exp) {
+          VERBOSESLOG(infolog("Error processing response ring entry: %s", exp.what()),
+                      getLogger(__func__)->error(Logr::Info, exp.what(), "Error processing response ring entry"));
+        }
       }
     }
   }
@@ -1802,8 +1814,13 @@ size_t dnsdist_ffi_ring_get_entries_by_addr(const char* addr, dnsdist_ffi_ring_e
         if (!compare(entry.requestor, ca)) {
           continue;
         }
-
-        addRingEntryToList(list, now, entry);
+        try {
+          addRingEntryToList(list, now, entry);
+        }
+        catch (const std::exception& exp) {
+          VERBOSESLOG(infolog("Error processing query ring entry: %s", exp.what()),
+                      getLogger(__func__)->error(Logr::Info, exp.what(), "Error processing query ring entry"));
+        }
       }
     }
     {
@@ -1812,8 +1829,13 @@ size_t dnsdist_ffi_ring_get_entries_by_addr(const char* addr, dnsdist_ffi_ring_e
         if (!compare(entry.requestor, ca)) {
           continue;
         }
-
-        addRingEntryToList(list, now, entry);
+        try {
+          addRingEntryToList(list, now, entry);
+        }
+        catch (const std::exception& exp) {
+          VERBOSESLOG(infolog("Error processing response ring entry: %s", exp.what()),
+                      getLogger(__func__)->error(Logr::Info, exp.what(), "Error processing response ring entry"));
+        }
       }
     }
   }
@@ -1845,7 +1867,13 @@ size_t dnsdist_ffi_ring_get_entries_by_mac(const char* addr, dnsdist_ffi_ring_en
         continue;
       }
 
-      addRingEntryToList(list, now, entry);
+      try {
+        addRingEntryToList(list, now, entry);
+      }
+      catch (const std::exception& exp) {
+        VERBOSESLOG(infolog("Error processing query ring entry: %s", exp.what()),
+                    getLogger(__func__)->error(Logr::Info, exp.what(), "Error processing query ring entry"));
+      }
     }
   }
 
