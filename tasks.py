@@ -1540,7 +1540,7 @@ def test_dnsdist(c, skipXDP=False):
     c.run("ls -ald /var /var/agentx /var/agentx/master")
     c.run("ls -al /var/agentx/master")
     with c.cd("regression-tests.dnsdist"):
-        c.run(f"DNSDISTBIN=/opt/dnsdist/bin/dnsdist LD_LIBRARY_PATH=/opt/dnsdist/lib/ {test_env_vars} ./runtests")
+        c.run(f"DNSDISTBIN=/opt/dnsdist/bin/dnsdist LD_LIBRARY_PATH=/opt/dnsdist/lib/ RUN_PLUGIN_TESTS=1 {test_env_vars} ./runtests")
 
 
 @task
