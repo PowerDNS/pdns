@@ -3,7 +3,8 @@
 Views
 =====
 
-.. versionadded:: 5.0.0
+.. versionadded:: 5.0.0 (LMDB backend)
+.. versionadded:: 5.2.0 (PostgreSQL backend)
 
 Views are an experimental feature, which allows the scope of zones to be
 narrowed, depending on the originating address of the query, by exposing
