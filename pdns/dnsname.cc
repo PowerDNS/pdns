@@ -343,6 +343,15 @@ std::string DNSName::toLogString() const
   return toStringRootDot();
 }
 
+std::string DNSName::toLogStringTrailingDot() const
+{
+  if (empty()) {
+    return "(empty)";
+  }
+
+  return toString();
+}
+
 std::string DNSName::toDNSString() const
 {
   if (empty()) {

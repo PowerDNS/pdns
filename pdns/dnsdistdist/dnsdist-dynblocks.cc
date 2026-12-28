@@ -522,7 +522,7 @@ void DynBlockRulesGroup::processResponseRules(counts_t& counts, StatNode& root, 
           root.submit(ringEntry.name, (isDrop ? -1 : ringEntry.dh.rcode), ringEntry.size, hit, std::nullopt, g_rings.getSamplingRate());
         }
         catch (const std::exception& exp) {
-          SLOG(warnlog("Error submitting name %s to Dynamic Block Suffix Match Rule policy: %s", ringEntry.name, exp.what()),
+          SLOG(warnlog("Error submitting name %s to Dynamic Block Suffix Match Rule policy: %s", ringEntry.name.toLogString(), exp.what()),
                dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Warning, exp.what(), "Error submitting name to Dynamic Block Suffix Match Rule policy", "name", Logging::Loggable(ringEntry.name)));
         }
       }

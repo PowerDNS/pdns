@@ -107,7 +107,7 @@ struct Rings
 
   void insertQuery(const struct timespec& when, const ComboAddress& requestor, const DNSName& name, uint16_t qtype, uint16_t size, const struct dnsheader& dh, dnsdist::Protocol protocol)
   {
-    if (shouldSkipQueryDueToSampling()) {
+    if (name.empty() || shouldSkipQueryDueToSampling()) {
       return;
     }
     auto ourName = DNSName(name);
@@ -163,7 +163,7 @@ struct Rings
 
   void insertResponse(const struct timespec& when, const ComboAddress& requestor, DNSName&& name, uint16_t qtype, unsigned int usec, unsigned int size, const struct dnsheader& dh, const ComboAddress& backend, dnsdist::Protocol protocol)
   {
-    if (shouldSkipResponseDueToSampling()) {
+    if (name.empty() || shouldSkipResponseDueToSampling()) {
       return;
     }
     for (size_t idx = 0; idx < d_nbLockTries; idx++) {
