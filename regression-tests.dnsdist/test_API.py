@@ -353,23 +353,27 @@ class TestAPIBasics(APITestsBase):
             for key in ['blocks']:
                 self.assertTrue(content[key] >= 0)
 
-    def testServersLocalhostRings(self):
-        """
-        API: /api/v1/servers/localhost/rings
-        """
-        headers = {'x-api-key': self._webServerAPIKey}
-        url = 'http://127.0.0.1:' + str(self._webServerPort) + '/api/v1/servers/localhost/rings'
-        expectedValues = ['age', 'id', 'name', 'requestor', 'size', 'qtype', 'protocol', 'rd']
-        expectedResponseValues = expectedValues + ['latency', 'rcode', 'tc', 'aa', 'answers', 'backend']
+    def getRingEntries(self):
+        headers = {"x-api-key": self._webServerAPIKey}
+        url = "http://127.0.0.1:" + str(self._webServerPort) + "/api/v1/servers/localhost/rings"
         r = requests.get(url, headers=headers, timeout=self._webTimeout)
         self.assertTrue(r)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json())
         content = r.json()
-        self.assertIn('queries', content)
-        self.assertIn('responses', content)
-        self.assertEqual(len(content['queries']), 0)
-        self.assertEqual(len(content['responses']), 0)
+        self.assertIn("queries", content)
+        self.assertIn("responses", content)
+        return (content["queries"], content["responses"])
+
+    def testServersLocalhostRings(self):
+        """
+        API: /api/v1/servers/localhost/rings
+        """
+        expectedValues = ["age", "id", "name", "requestor", "size", "qtype", "protocol", "rd"]
+        expectedResponseValues = expectedValues + ["latency", "rcode", "tc", "aa", "answers", "backend"]
+        (queries, responses) = self.getRingEntries()
+        self.assertEqual(len(queries), 0)
+        self.assertEqual(len(responses), 0)
 
         name = 'simple.api.tests.powerdns.com.'
         query = dns.message.make_query(name, 'A', 'IN')
@@ -390,21 +394,39 @@ class TestAPIBasics(APITestsBase):
             self.assertEqual(query, receivedQuery)
             self.assertEqual(response, receivedResponse)
 
-        r = requests.get(url, headers=headers, timeout=self._webTimeout)
-        self.assertTrue(r)
-        self.assertEqual(r.status_code, 200)
-        self.assertTrue(r.json())
-        content = r.json()
-        self.assertIn('queries', content)
-        self.assertIn('responses', content)
-        self.assertEqual(len(content['queries']), 2)
-        self.assertEqual(len(content['responses']), 2)
-        for entry in content['queries']:
+        (queries, responses) = self.getRingEntries()
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(len(responses), 2)
+        for entry in queries:
             for value in expectedValues:
                 self.assertIn(value, entry)
-        for entry in content['responses']:
+                self.assertEqual(entry["name"], name)
+        for entry in responses:
             for value in expectedResponseValues:
                 self.assertIn(value, entry)
+                self.assertEqual(entry["name"], name)
+
+        # now send empty queries (no qname)
+        query = dns.message.Message()
+        response = dns.message.make_response(query)
+        response.set_rcode(dns.rcode.NOTIMP)
+
+        for method in ("sendUDPQuery", "sendTCPQuery"):
+            sender = getattr(self, method)
+            (_, receivedResponse) = sender(query, response=None, useQueue=False)
+            self.assertEqual(receivedResponse, response)
+
+        (queries, responses) = self.getRingEntries()
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(len(responses), 2)
+        for entry in queries:
+            for value in expectedValues:
+                self.assertIn(value, entry)
+                self.assertEqual(entry["name"], name)
+        for entry in responses:
+            for value in expectedResponseValues:
+                self.assertIn(value, entry)
+                self.assertEqual(entry["name"], name)
 
 class TestAPIServerDown(APITestsBase):
     __test__ = True
