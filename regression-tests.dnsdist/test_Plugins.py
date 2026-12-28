@@ -12,10 +12,7 @@ class TestDemoPlugin(DNSDistTest):
     _consoleKey = DNSDistTest.generateConsoleKey()
     _consoleKeyB64 = base64.b64encode(_consoleKey).decode("ascii")
     _consolePort = pickAvailablePort()
-    _pluginsPath = os.path.join(
-        os.path.dirname(os.environ["DNSDISTBIN"]),
-        "plugins"
-    ) + os.sep
+    _pluginsPath = os.path.join(os.path.dirname(os.environ["DNSDISTBIN"]), "plugins") + os.sep
 
     _config_params = ["_consoleKeyB64", "_consolePort", "_pluginsPath"]
     _config_template = """
@@ -50,10 +47,7 @@ class TestDemoPluginYAML(DNSDistTest):
     _consoleKey = DNSDistTest.generateConsoleKey()
     _consoleKeyB64 = base64.b64encode(_consoleKey).decode("ascii")
     _consolePort = pickAvailablePort()
-    _pluginsPath = os.path.join(
-        os.path.dirname(os.environ["DNSDISTBIN"]),
-        "plugins"
-    ) + os.sep
+    _pluginsPath = os.path.join(os.path.dirname(os.environ["DNSDISTBIN"]), "plugins") + os.sep
 
     _yaml_config_params = ["_consoleKeyB64", "_consolePort", "_pluginsPath"]
     _yaml_config_template = """---
