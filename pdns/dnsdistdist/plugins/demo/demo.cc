@@ -4,7 +4,6 @@
 #include "dnsdist-plugins.hh"
 #include "ext/luawrapper/include/LuaContext.hpp"
 
-
 static std::optional<dnsdist::plugins::Error> configurationDone()
 {
   std::cerr << __PRETTY_FUNCTION__ << std::endl;
@@ -21,7 +20,7 @@ static void regularMaintenance()
   std::cerr << __PRETTY_FUNCTION__ << std::endl;
 
   auto updateResult = dnsdist::metrics::incrementCustomCounter("demo-plugin-maintenance-loops", 1, std::nullopt);
-  if (auto *err = std::get_if<std::string>(&updateResult)) {
+  if (auto* err = std::get_if<std::string>(&updateResult)) {
     throw std::runtime_error(*err);
   }
 }
@@ -31,12 +30,13 @@ static void unloading()
   std::cerr << __PRETTY_FUNCTION__ << std::endl;
 
   auto result = dnsdist::metrics::getCustomMetric("demo-plugin-maintenance-loops", std::nullopt);
-  if (auto *value = std::get_if<double>(&result)) {
+  if (auto* value = std::get_if<double>(&result)) {
     auto updateResult = dnsdist::metrics::decrementCustomCounter("demo-plugin-maintenance-loops", static_cast<uint64_t>(*value), std::nullopt);
-    if (auto *decErr = std::get_if<std::string>(&updateResult)) {
+    if (auto* decErr = std::get_if<std::string>(&updateResult)) {
       throw std::runtime_error(*decErr);
     }
-  } else {
+  }
+  else {
     throw std::runtime_error(std::get<std::string>(result));
   }
 }
@@ -44,10 +44,9 @@ static void unloading()
 static void addLuaBindings(LuaContext& luaCtx, [[maybe_unused]] bool client)
 {
   luaCtx.writeFunction("demoPluginHello", [](const std::string& hello) {
-      return "Hello from demo plugin: " + hello;
+    return "Hello from demo plugin: " + hello;
   });
 }
-
 
 struct DemoPlugin
 {
