@@ -2,9 +2,9 @@ Plugin system
 =============
 
 .. warning::
-  The plugin system is experimental and not compiled by default. You will need to compile dnsdist from source, which can be done together with plugin compilation. Every function is exposed to plugins, but not every functionality is suitable for plugins to extend.
+  The plugin system is experimental and not compiled by default. You will need to compile dnsdist from source using the ``-Dplugins`` option.
 
-:program:`dnsdist`, when compiled with plugin support, can load additional third party plugins, to extend the available functionality.
+:program:`dnsdist`, when compiled with plugins support, can load additional third party plugins, to extend the available functionality. This is useful to add features that are too specific to be merged into :program:`dnsdist` without having to maintain a fork of the source code.
 
 Here's a configuration example to make :program:`dnsdist` load an example plugin:
 
@@ -12,7 +12,7 @@ Here's a configuration example to make :program:`dnsdist` load an example plugin
 
   .. md-tab-item:: YAML
 
-    The :ref:`plugins <yaml-settings-PluginsConfiguration>` key is used to list plugins to load on startup. The provided plugins can then immediately start working and can provide additional Lua functions. The example below will load the plugin found at ``/usr/local/lib/dnsdist/example.so``.
+    The :ref:`plugins <yaml-settings-PluginsConfiguration>` key is used to list plugins to load on startup. The provided plugins can then immediately start working, for example providing additional Lua functions. The example below will load the plugin found at ``/usr/local/lib/dnsdist/example.so``.
 
     .. code-block:: yaml
 
@@ -23,7 +23,7 @@ Here's a configuration example to make :program:`dnsdist` load an example plugin
 
   .. md-tab-item:: Lua
 
-    The :func:`loadPlugin` directive can be used to load a plugin. Plugin can immediately start working and it can provide additional Lua functions that can be used right away. The example below will load the plugin found at ``/usr/local/lib/dnsdist/example.so`` and use a new Lua function provided by it.
+    The :func:`loadPlugin` directive can be used to load a plugin. Plugin can immediately start working, for example provifing additional Lua functions that can be used right away. The example below will load the plugin found at ``/usr/local/lib/dnsdist/example.so`` and use a new Lua function provided by it.
 
     .. code-block:: lua
 
