@@ -5,4 +5,4 @@ plugin_sources = files(
 plugin_extras = files(
 )
 
-plugin_deps = [dep_pdns]
+plugin_deps = [dep_pdns, dep_lua]
