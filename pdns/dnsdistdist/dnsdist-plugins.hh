@@ -45,7 +45,7 @@ struct PluginDescription
   /* called once per second, if set */
   std::function<void()> d_maintenance;
   /* called when we are about to exit gracefully (so it might not be called at all
-     in some cases */
+     in some cases) */
   std::function<void()> d_destroy;
 };
 
