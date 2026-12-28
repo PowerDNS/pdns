@@ -22,6 +22,7 @@
 #include "dnsdist-plugins.hh"
 #include "dnsdist-configuration.hh"
 #include "dnsdist-lua.hh"
+#include <filesystem>
 
 namespace dnsdist::plugins
 {
@@ -51,7 +52,8 @@ std::optional<Error> loadPlugin(const std::string& path, const std::string& plug
     return "Attempting to load a plugin after the configuration phase";
   }
 
-  auto libraryPath = path + pluginName + ".so";
+  auto libraryPath = std::filesystem::path(path);
+  libraryPath.append(pluginName + ".so");
   PluginLibraryHandle handle(dlopen(libraryPath.c_str(), RTLD_NOW | RTLD_LOCAL), dlclose);
   if (!handle) {
     // NOLINTNEXTLINE(concurrency-mt-unsafe): only called from the main thread
