@@ -6,12 +6,13 @@ import unittest
 import pycurl
 
 from dnsdisttests import DNSDistTest, pickAvailablePort
+from test_DNSCrypt import DNSCryptTest
+import dnscrypt
 
-@unittest.skipUnless('ENABLE_SUDO_TESTS' in os.environ, "sudo is not available")
-class TestSimpleEBPF(DNSDistTest):
-
+@unittest.skipUnless("ENABLE_SUDO_TESTS" in os.environ, "sudo is not available")
+class TestSimpleEBPF(DNSCryptTest):
     _consoleKey = DNSDistTest.generateConsoleKey()
-    _consoleKeyB64 = base64.b64encode(_consoleKey).decode('ascii')
+    _consoleKeyB64 = base64.b64encode(_consoleKey).decode("ascii")
 
     _serverKey = 'server.key'
     _serverCert = 'server.chain'
@@ -39,8 +40,31 @@ class TestSimpleEBPF(DNSDistTest):
     addDOQLocal("127.0.0.1:%d", "%s", "%s")
     addDOH3Local("127.0.0.1:%d", "%s", "%s")
 
+    generateDNSCryptCertificate("DNSCryptProviderPrivate.key", "DNSCryptResolver.cert", "DNSCryptResolver.key", %d, %d, %d)
+    addDNSCryptBind("127.0.0.1:%d", "%s", "DNSCryptResolver.cert", "DNSCryptResolver.key")
     """
-    _config_params = ['_consoleKeyB64', '_consolePort', '_testServerPort', '_tlsServerPort', '_serverCert', '_serverKey', '_dohWithNGHTTP2ServerPort', '_serverCert', '_serverKey', '_doqServerPort', '_serverCert', '_serverKey', '_doh3ServerPort', '_serverCert', '_serverKey']
+    _config_params = [
+        "_consoleKeyB64",
+        "_consolePort",
+        "_testServerPort",
+        "_tlsServerPort",
+        "_serverCert",
+        "_serverKey",
+        "_dohWithNGHTTP2ServerPort",
+        "_serverCert",
+        "_serverKey",
+        "_doqServerPort",
+        "_serverCert",
+        "_serverKey",
+        "_doh3ServerPort",
+        "_serverCert",
+        "_serverKey",
+        "_resolverCertificateSerial",
+        "_resolverCertificateValidFrom",
+        "_resolverCertificateValidUntil",
+        "_dnsDistPortDNSCrypt",
+        "_providerName",
+    ]
     _sudoMode = True
 
     def testNotBlocked(self):
@@ -65,6 +89,11 @@ class TestSimpleEBPF(DNSDistTest):
                 # dnspython sets the ID to 0
                 receivedResponse.id = response.id
             self.assertEqual(response, receivedResponse)
+
+        client = dnscrypt.DNSCryptClient(
+            self._providerName, self._providerFingerprint, "127.0.0.1", self._dnsDistPortDNSCrypt
+        )
+        self.doDNSCryptQuery(client, query, response, False)
 
     def testQNameBlocked(self):
         # unblock 127.0.0.1, just in case
@@ -95,6 +124,11 @@ class TestSimpleEBPF(DNSDistTest):
                 # dnspython sets the ID to 0
                 receivedResponse.id = response.id
             self.assertEqual(response, receivedResponse)
+
+        client = dnscrypt.DNSCryptClient(
+            self._providerName, self._providerFingerprint, "127.0.0.1", self._dnsDistPortDNSCrypt
+        )
+        self.doDNSCryptQuery(client, query, response, False)
 
     def testQNameBlockedOnlyForAny(self):
         # unblock 127.0.0.1, just in case
@@ -162,6 +196,10 @@ class TestSimpleEBPF(DNSDistTest):
                 # dnspython sets the ID to 0
                 receivedResponse.id = response.id
             self.assertEqual(response, receivedResponse)
+        client = dnscrypt.DNSCryptClient(
+            self._providerName, self._providerFingerprint, "127.0.0.1", self._dnsDistPortDNSCrypt
+        )
+        self.doDNSCryptQuery(client, query, response, False)
 
         # unblock 127.0.0.1
         self.sendConsoleCommand('bpf:unblock(newCA("127.0.0.1"))')
