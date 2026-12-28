@@ -123,7 +123,7 @@ private:
   struct PendingData
   {
     std::vector<std::tuple<ZoneName, domainid_t, bool>> d_pendingUpdates;
-    bool d_replacePending{false};
+    unsigned int d_replacePending{0};
   };
   LockGuarded<PendingData> d_pending;
 

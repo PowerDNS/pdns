@@ -174,7 +174,12 @@ void AuthZoneCache::replace(const vector<std::tuple<ZoneName, domainid_t>>& zone
   {
     // process zone updates done while data collection for replace() was already in progress.
     auto pending = d_pending.lock();
-    assert(pending->d_replacePending); // make sure we never forget to call setReplacePending()
+    // There should be a setReplacePending() call prior to every replace()
+    // call.
+    if (pending->d_replacePending == 0) {
+      SLOG(g_log << Logger::Error << "Logic error in zone cache replace() usage" << endl,
+           d_log->info(Logr::Error, "Logic error in zone cache replace() usage"));
+    }
     for (const auto& [zone, id, insert] : pending->d_pendingUpdates) {
       CacheValue val;
       val.zoneId = id;
@@ -202,7 +207,7 @@ void AuthZoneCache::replace(const vector<std::tuple<ZoneName, domainid_t>>& zone
     }
 
     pending->d_pendingUpdates.clear();
-    pending->d_replacePending = false;
+    --(pending->d_replacePending);
 
     d_statnumentries->store(count);
   }
@@ -227,7 +232,7 @@ void AuthZoneCache::add(const ZoneName& zone, const domainid_t zoneId)
 
   {
     auto pending = d_pending.lock();
-    if (pending->d_replacePending) {
+    if (pending->d_replacePending != 0) {
       pending->d_pendingUpdates.emplace_back(zone, zoneId, true);
     }
   }
@@ -257,7 +262,7 @@ void AuthZoneCache::remove(const ZoneName& zone)
 
   {
     auto pending = d_pending.lock();
-    if (pending->d_replacePending) {
+    if (pending->d_replacePending != 0) {
       pending->d_pendingUpdates.emplace_back(zone, UnknownDomainID, false);
     }
   }
@@ -279,7 +284,7 @@ void AuthZoneCache::setReplacePending()
 
   {
     auto pending = d_pending.lock();
-    pending->d_replacePending = true;
+    ++(pending->d_replacePending);
     pending->d_pendingUpdates.clear();
   }
 }
