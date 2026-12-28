@@ -23,7 +23,7 @@ Here's a configuration example to make :program:`dnsdist` load an example plugin
 
   .. md-tab-item:: Lua
 
-    The :func:`loadPlugin` directive can be used to load a plugin. Plugin can immediately start working, for example provifing additional Lua functions that can be used right away. The example below will load the plugin found at ``/usr/local/lib/dnsdist/example.so`` and use a new Lua function provided by it.
+    The :func:`loadPlugin` directive can be used to load a plugin. Plugin can immediately start working, for example providing additional Lua functions that can be used right away. The example below will load the plugin found at ``/usr/local/lib/dnsdist/example.so`` and use a new Lua function provided by it.
 
     .. code-block:: lua
 
