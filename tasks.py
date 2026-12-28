@@ -1048,6 +1048,7 @@ DNSDIST_CONFIGURE_MESON_FEATURE_SET_FULL = " ".join(
         "-D snmp=enabled",
         "-D yaml=enabled",
         "-D otlp=enabled",
+        "-D plugins=demo",
     ]
 )
 
