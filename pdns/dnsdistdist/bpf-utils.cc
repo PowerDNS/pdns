@@ -56,7 +56,7 @@ static int bpf_load_pinned_map(const std::string& path)
   return static_cast<int>(syscall(SYS_bpf, BPF_OBJ_GET, &attr, sizeof(attr)));
 }
 
-static void bpf_check_map_sizes(int descriptor, uint32_t expectedKeySize, uint32_t expectedValueSize)
+[[nodiscard]] static pdns::expected<bool, std::string> bpf_check_map_sizes(int descriptor, uint32_t expectedKeySize, uint32_t expectedValueSize)
 {
   bpf_map_info info{};
   memset(&info, 0, sizeof(info));
@@ -69,17 +69,18 @@ static void bpf_check_map_sizes(int descriptor, uint32_t expectedKeySize, uint32
 
   auto err = static_cast<int>(syscall(SYS_bpf, BPF_OBJ_GET_INFO_BY_FD, &attr, sizeof(attr)));
   if (err != 0) {
-    throw std::runtime_error("Error checking the size of eBPF map: " + stringerror());
+    return pdns::unexpected<std::string>("Error checking the size of eBPF map: " + stringerror());
   }
   if (attr.info.info_len != sizeof(info)) {
-    throw std::runtime_error("Error checking the size of eBPF map: invalid info size returned");
+    return pdns::unexpected<std::string>("Error checking the size of eBPF map: invalid info size returned");
   }
   if (info.key_size != expectedKeySize) {
-    throw std::runtime_error("Error checking the size of eBPF map: key size mismatch (" + std::to_string(info.key_size) + " VS " + std::to_string(expectedKeySize) + ")");
+    return pdns::unexpected<std::string>("Error checking the size of eBPF map: key size mismatch (" + std::to_string(info.key_size) + " VS " + std::to_string(expectedKeySize) + ")");
   }
   if (info.value_size != expectedValueSize) {
-    throw std::runtime_error("Error checking the size of eBPF map: value size mismatch (" + std::to_string(info.value_size) + " VS " + std::to_string(expectedValueSize) + ")");
+    return pdns::unexpected<std::string>("Error checking the size of eBPF map: value size mismatch (" + std::to_string(info.value_size) + " VS " + std::to_string(expectedValueSize) + ")");
   }
+  return true;
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
@@ -215,7 +216,11 @@ pdns::expected<FDWrapper, std::string> createPinnedMapIfNotExists(MapType type, 
   auto desc = FDWrapper(bpf_load_pinned_map(path));
   if (desc.getHandle() != -1) {
     /* sanity checks: key and value size */
-    bpf_check_map_sizes(desc.getHandle(), keySize, valueSize);
+    auto check = bpf_check_map_sizes(desc.getHandle(), keySize, valueSize);
+    if (!check.has_value()) {
+      return pdns::unexpected<std::string>(check.error());
+    }
+
     return desc;
   }
 
@@ -297,17 +302,22 @@ pdns::expected<FDWrapper, std::string> loadProgramWithoutMaps(ProgramType type, 
     return pdns::unexpected<std::string>(programType.error());
   }
 
-  auto descriptor = FDWrapper(bpf_prog_load(programType.value(),
-                                            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-                                            reinterpret_cast<const bpf_insn*>(content),
-                                            contentSize,
-                                            "GPL",
-                                            0));
-  if (descriptor.getHandle() == -1) {
-    return pdns::unexpected<std::string>("Error loading BPF filter: " + stringerror());
-  }
+  try {
+    auto descriptor = FDWrapper(bpf_prog_load(programType.value(),
+                                              // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+                                              reinterpret_cast<const bpf_insn*>(content),
+                                              contentSize,
+                                              "GPL",
+                                              0));
+    if (descriptor.getHandle() == -1) {
+      return pdns::unexpected<std::string>("Error loading BPF filter: " + stringerror());
+    }
 
-  return descriptor;
+    return descriptor;
+  }
+  catch (const std::exception& exp) {
+    return pdns::unexpected<std::string>(exp.what());
+  }
 }
 
 #if defined(HAVE_LIBBPF)
