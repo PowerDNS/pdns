@@ -1,5 +1,7 @@
 opt_xsk = get_option('xsk')
 set_variable('have_xsk', false)
+dep_libbpf = declare_dependency()
+dep_libxdp = declare_dependency()
 
 if opt_xsk.allowed()
   clang_bpf_works = false
@@ -27,7 +29,4 @@ if opt_xsk.allowed()
 
   set_variable('have_xsk', dep_libbpf.found() and dep_libxdp.found())
   summary('AF_XDP (XSK)', dep_libbpf.found() and dep_libxdp.found(), bool_yn: true, section: 'XSK')
-else
-  dep_libbpf = declare_dependency()
-  dep_libxdp = declare_dependency()
 endif
