@@ -2494,7 +2494,7 @@ xsk:
       default: true
       description: "List of XSK socket objects"
       version_added: 2.2.0
-      lua-name: "newXSK"
+      lua-name: "newXsk"
 
 xsk_socket:
   description: "An ``XSK`` / ``AF_XDP`` socket object"

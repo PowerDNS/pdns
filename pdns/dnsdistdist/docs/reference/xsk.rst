@@ -31,7 +31,7 @@ These are all the functions, objects and methods related to :doc:`../advanced/xs
 
   Options:
 
-  * ``forceGeneric``: bool - Whether the kernel should use the generic ``XDP_SKB`` mode (``true``) rather that automatically determine if the hardware or driver support ``AF_XDP`` (``false``, the default). The ``XDP_SKB`` mode is slower but might be useful to work around faulty implementations in hardware or device drivers. Before 2.2.0 the generic ``XDP_SKB`` mode was always used.
+  * ``forceGeneric``: bool - Whether the kernel should use the generic ``XDP_SKB`` mode (``true``) rather than automatically determine if the hardware or driver support ``AF_XDP`` (``false``, the default). The ``XDP_SKB`` mode is slower but might be useful to work around faulty implementations in hardware or device drivers. Before 2.2.0 the generic ``XDP_SKB`` mode was always used.
   * ``mapPath``: str - The filesystem path of the directory where BPF maps will be pinned to, to allow external ``BPF`` tools to communicate with :program:`dnsdist`. Default is ``/sys/fs/bpf/dnsdist``. It only makes sense to change this if you have several instances of :program:`dnsdist` using ``XSK`` on the same host.
 
 
