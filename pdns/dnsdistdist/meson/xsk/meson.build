@@ -1,11 +1,12 @@
 opt_xsk = get_option('xsk')
 set_variable('have_xsk', false)
-dep_libbpf = declare_dependency()
-dep_libxdp = declare_dependency()
+dep_libbpf = dependency('', required: false)
+dep_libxdp = dependency('', required: false)
 
 if opt_xsk.allowed()
   clang_bpf_works = false
-  clang_bpf = find_program('clang', version: '>= 10.0.0', required: false)
+  # allow falling back to the C compiler, which might be a versioned clang (clang-19)
+  clang_bpf = find_program('clang', meson.get_compiler('c').cmd_array()[-1], version: '>= 10.0.0', required: false)
   if clang_bpf.found()
     clang_bpf_works = run_command(clang_bpf, '-target', 'bpf', '--print-supported-cpus', check: false).returncode() == 0
   endif
