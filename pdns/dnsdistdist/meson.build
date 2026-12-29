@@ -456,6 +456,7 @@ endif
 
 if have_xsk
   clang_bpf = find_program('clang', version: '>= 10.0.0', required: true)
+  # we use llvm-strip which is guaranteed to be able to deal with BPF/BTF object files at this point
   strip = find_program('llvm-strip', required: true)
   xxd = find_program('xxd', required: true)
   xsk_bpf_obj = custom_target(
@@ -466,6 +467,10 @@ if have_xsk
          clang_bpf,
          '-target',
          'bpf',
+         # Debian and derivatices keep asm/types.h in a multiarch directory (wonderful).
+         # The good news is that the parameter is harmless if the directory does not exist.
+         # It likely does not work on all architectures but should be OK on the ones we care about (for XSK anyway).
+         '-idirafter', '/usr/include' / host_machine.cpu_family() + '-linux-gnu',
          '-c',
          '-O2',
          # needed to get BTF information, but we will strip the debug info later
