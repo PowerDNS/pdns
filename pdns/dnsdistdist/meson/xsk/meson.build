@@ -1,4 +1,6 @@
 opt_xsk = get_option('xsk')
+set_variable('have_xsk', false)
+
 if opt_xsk.allowed()
   dep_libbpf = dependency('libbpf', required: opt_xsk.enabled())
   dep_libxdp = dependency('libxdp', required: opt_xsk.enabled())
