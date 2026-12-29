@@ -409,6 +409,9 @@ void BPFFilter::unblock(const ComboAddress& addr)
     if (res.value()) {
       --map.d_count;
     }
+    else {
+      throw std::runtime_error("No such address in BPF rule: " + addr.toString());
+    }
   }
   else {
     throw std::runtime_error("Error removing blocked address " + addr.toString() + ": " + res.error());
@@ -488,6 +491,9 @@ void BPFFilter::rmRangeRule(const Netmask& addr)
     if (res.value()) {
       --map.d_count;
     }
+    else {
+      throw std::runtime_error("No such range in BPF rule: " + addr.toString());
+    }
   }
   else {
     throw std::runtime_error("Error removing range rule " + addr.toString() + ": " + res.error());
@@ -561,6 +567,9 @@ void BPFFilter::unblock(const DNSName& qname, uint16_t qtype)
     if (res.has_value()) {
       if (res.value()) {
         --map.d_count;
+      }
+      else {
+        throw std::runtime_error("No such qname in BPF rule: " + qname.toString());
       }
     }
     else {
