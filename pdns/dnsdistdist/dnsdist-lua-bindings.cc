@@ -1006,7 +1006,7 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
       opts.erase("forceGeneric");
     }
   });
-  luaCtx.writeFunction("newXsk", [client](xskopt_t opts) {
+  luaCtx.writeFunction("newXsk", [client, configCheck](xskopt_t opts) {
     if (dnsdist::configuration::isImmutableConfigurationDone()) {
       throw std::runtime_error("newXsk() only can be used at configuration time!");
     }
@@ -1034,9 +1034,14 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
     if (opts.count("xskMapPath") == 1) {
       auto logger = dnsdist::logging::getTopLogger("configuration");
       logger = logger->withValues("lua.function", Logging::Loggable("newXSK"));
-      SLOG(warnlog("Passing xskMapPath to newXSK() is deprecated, use setXSKMapPäth() instead"),
-           logger->info(Logr::Warning, "Passing xskMapPath to newXSK() is deprecated, please use setXSKMapPath instead"));
+      SLOG(warnlog("Passing xskMapPath to newXSK() is now ignored, use setXSKSettings() instead"),
+           logger->info(Logr::Warning, "Passing xskMapPath to newXSK() is ignored, please use setXSKSettings instead"));
     }
+
+    if (configCheck) {
+      return std::shared_ptr<XskSocket>(nullptr);
+    }
+
     dnsdist::xsk::initializeBPFProgramAndMaps();
     dnsdist::xsk::attachProgramToInterface(ifName);
     const auto& immutable = dnsdist::configuration::getImmutableConfiguration();

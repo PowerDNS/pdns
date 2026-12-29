@@ -896,13 +896,15 @@ static void loadBinds(const Context& context, const ::rust::Vec<dnsdist::rust::s
 #if defined(HAVE_XSK)
           if (xskMap) {
             auto xsk = xskMap->at(idx);
-            state->xskInfo = XskWorker::create(XskWorker::Type::Bidirectional, xsk->sharedEmptyFrameOffset);
-            xsk->addWorker(state->xskInfo);
-            xsk->addWorkerRoute(state->xskInfo, listeningAddress);
-            state->xskInfoResponder = XskWorker::create(XskWorker::Type::OutgoingOnly, xsk->sharedEmptyFrameOffset);
-            xsk->addWorker(state->xskInfoResponder);
-            VERBOSESLOG(infolog("Enabling XSK in %s mode for incoming UDP packets to %s", xsk->getXDPMode(), listeningAddress.toStringWithPort()),
-                        context.logger->info(Logr::Info, "Enabling XSK for incoming UDP packet", "frontend.address", Logging::Loggable(listeningAddress), "xsk_mode", Logging::Loggable(xsk->getXDPMode())));
+            if (xsk) {
+              state->xskInfo = XskWorker::create(XskWorker::Type::Bidirectional, xsk->sharedEmptyFrameOffset);
+              xsk->addWorker(state->xskInfo);
+              xsk->addWorkerRoute(state->xskInfo, listeningAddress);
+              state->xskInfoResponder = XskWorker::create(XskWorker::Type::OutgoingOnly, xsk->sharedEmptyFrameOffset);
+              xsk->addWorker(state->xskInfoResponder);
+              VERBOSESLOG(infolog("Enabling XSK in %s mode for incoming UDP packets to %s", xsk->getXDPMode(), listeningAddress.toStringWithPort()),
+                          context.logger->info(Logr::Info, "Enabling XSK for incoming UDP packet", "frontend.address", Logging::Loggable(listeningAddress), "xsk_mode", Logging::Loggable(xsk->getXDPMode())));
+            }
           }
 #endif /* defined(HAVE_XSK) */
           config.d_frontends.emplace_back(std::move(state));
@@ -1203,10 +1205,13 @@ static void handleXSKConfiguration([[maybe_unused]] const dnsdist::rust::setting
   for (const auto& xskEntry : xsk.sockets) {
     auto map = std::make_shared<XSKMap>();
     for (size_t counter = 0; counter < xskEntry.queues; ++counter) {
-      dnsdist::xsk::initializeBPFProgramAndMaps();
-      dnsdist::xsk::attachProgramToInterface(std::string(xskEntry.interface));
-      auto socket = std::make_shared<XskSocket>(xskEntry.frames, std::string(xskEntry.interface), counter, immutable.d_xskMapPath, immutable.d_xskForceGeneric);
-      dnsdist::xsk::g_xsk.push_back(socket);
+      std::shared_ptr<XskSocket> socket;
+      if (!configCheck) {
+        dnsdist::xsk::initializeBPFProgramAndMaps();
+        dnsdist::xsk::attachProgramToInterface(std::string(xskEntry.interface));
+        socket = std::make_shared<XskSocket>(xskEntry.frames, std::string(xskEntry.interface), counter, immutable.d_xskMapPath, immutable.d_xskForceGeneric);
+        dnsdist::xsk::g_xsk.push_back(socket);
+      }
       map->push_back(std::move(socket));
     }
     registerType<XSKMap>(map, xskEntry.name);

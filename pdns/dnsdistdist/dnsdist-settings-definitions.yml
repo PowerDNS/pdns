@@ -2479,12 +2479,16 @@ xsk:
       description: "The filesystem path of the directory where BPF maps will be pinned to, to allow external ``BPF`` tools to communicate with :program:`dnsdist`. Default is ``/sys/fs/bpf/dnsdist``. It only makes sense to change this if you have several instances of :program:`dnsdist` using ``XSK`` on the same host."
       version_added: 2.2.0
       lua-name: "setXSKSettings"
+      internal-field-name: "d_xskMapPath"
+      runtime-configurable: false
     - name: "force_generic"
       type: "bool"
       default: "false"
       description: "Whether the kernel should use the generic ``XDP_SKB`` mode (``true``) rather than automatically determine if the hardware or driver support ``AF_XDP`` (``false``, the default). The ``XDP_SKB`` mode is slower but might be useful to work around faulty implementations in hardware or device drivers. Before 2.2.0 the generic ``XDP_SKB`` mode was always used."
       version_added: 2.2.0
       lua-name: "setXSKSettings"
+      internal-field-name: "d_xskForceGeneric"
+      runtime-configurable: false
     - name: "sockets"
       type: "Vec<XskSocketConfiguration>"
       default: true
