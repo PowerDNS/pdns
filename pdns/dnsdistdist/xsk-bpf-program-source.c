@@ -1,5 +1,5 @@
 #include <stdbool.h>
-#include <string.h>
+#include <stddef.h>
 
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
@@ -11,6 +11,8 @@
 #include <bpf/bpf_helpers.h>
 
 #include "xdp-common.h"
+
+#define memset __builtin_memset
 
 #define DISABLE_LOGGING 1
 
@@ -211,7 +213,7 @@ static inline struct map_value* check_qname(struct cursor* c)
  *         XDP_TX if (modified) message needs to be replied
  *         XDP_DROP if message needs to be blocked
  */
-static inline enum xdp_action parseIPV4([[maybe_unused]] struct xdp_md* ctx, struct cursor* c)
+static inline enum xdp_action parseIPV4(struct xdp_md* ctx, struct cursor* c)
 {
   struct iphdr* ipv4;
   struct udphdr* udp = NULL;
@@ -309,7 +311,7 @@ static inline enum xdp_action parseIPV4([[maybe_unused]] struct xdp_md* ctx, str
  *         XDP_TX if (modified) message needs to be replied
  *         XDP_DROP if message needs to be blocked
  */
-static inline enum xdp_action parseIPV6([[maybe_unused]] struct xdp_md* ctx, struct cursor* c)
+static inline enum xdp_action parseIPV6(__attribute__((unused)) struct xdp_md* ctx, struct cursor* c)
 {
   struct ipv6hdr* ipv6;
   struct udphdr* udp = NULL;
