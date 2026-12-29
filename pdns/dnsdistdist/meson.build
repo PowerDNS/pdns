@@ -887,7 +887,7 @@ if dep_systemd_prog.found()
   # (see #14279 for why CAP_BPF is not enough on some kernels at this point)
   systemd_service_conf.set(
     'CAP_FOR_EBPF_XSK',
-    have_ebpf or have_xsk ? 'CAP_SYS_ADMIN' : '',
+    have_ebpf or have_xsk ? 'CAP_BPF CAP_NET_ADMIN' : '',
   )
 
   dnsdist_service_conf_general = configuration_data()
