@@ -162,9 +162,10 @@ static inline struct map_value* check_qname(struct cursor* c)
   int length = 0;
 
   for (int i = 0; i < 255; i++) {
-    if (bpf_probe_read_kernel(&qname_byte, sizeof(qname_byte), c->pos)) {
+    if (c->pos + sizeof(qname_byte) > c->end) {
       return NULL;
     }
+    qname_byte = *(uint8_t*)c->pos;
     c->pos += 1;
     if (length == 0) {
       if (qname_byte == 0 || qname_byte > 63) {
@@ -189,9 +190,10 @@ static inline struct map_value* check_qname(struct cursor* c)
   }
 
   // get QType
-  if (bpf_probe_read_kernel(&qtype, sizeof(qtype), c->pos)) {
+  if (c->pos + sizeof(qtype) > c->end) {
     return NULL;
   }
+  qtype = *(uint16_t*)c->pos;
 
   // check if Qname/Qtype is blocked
   qkey.qtype = bpf_htons(qtype);
@@ -213,7 +215,7 @@ static inline struct map_value* check_qname(struct cursor* c)
  *         XDP_TX if (modified) message needs to be replied
  *         XDP_DROP if message needs to be blocked
  */
-static inline enum xdp_action parseIPV4(struct xdp_md* ctx, struct cursor* c)
+static inline enum xdp_action parseIPV4(__attribute__((unused)) struct xdp_md* ctx, struct cursor* c)
 {
   struct iphdr* ipv4;
   struct udphdr* udp = NULL;
