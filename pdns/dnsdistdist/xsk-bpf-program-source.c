@@ -10,7 +10,7 @@
 #include <bpf/bpf_endian.h>
 #include <bpf/bpf_helpers.h>
 
-#include "xdp.h"
+#include "xdp-common.h"
 
 #define DISABLE_LOGGING 1
 
@@ -332,7 +332,7 @@ static inline enum xdp_action parseIPV6([[maybe_unused]] struct xdp_md* ctx, str
       return XDP_PASS;
     }
     dns = parse_dnshdr(c);
-    if (udp == NULL) {
+    if (dns == NULL) {
       return XDP_DROP;
     }
     break;

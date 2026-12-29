@@ -35,7 +35,6 @@
 #include "dnsdist-proxy-protocol.hh"
 #include "threadname.hh"
 #include "xsk.hh"
-#include "xsk-bpf-program.hh"
 
 namespace dnsdist::xsk
 {
@@ -53,7 +52,7 @@ void XskResponderThread(std::shared_ptr<DownstreamState> dss, std::shared_ptr<Xs
       dnsdist::configuration::refreshLocalRuntimeConfiguration();
       bool needNotify = false;
       // NOLINTNEXTLINE(bugprone-signed-bitwise)
-      if ((pollfds[0].revents & POLLIN) != 0) {
+      if ((pollfds.at(0).revents & POLLIN) != 0) {
         needNotify = true;
         xskInfo->cleanSocketNotification();
         xskInfo->processIncomingFrames([&](XskPacket packet) {
@@ -238,6 +237,7 @@ void XskClientThread(ClientState* clientState)
 
 static std::string getDestinationMap(bool isV6)
 {
+#warning this is a mess
   return !isV6 ? "/sys/fs/bpf/dnsdist/xskdests4" : "/sys/fs/bpf/dnsdist/xskdests6";
 }
 
@@ -385,6 +385,14 @@ bool XskProcessQuery(ClientState& clientState, XskPacket& packet)
   return false;
 }
 
+#if defined(HAVE_XSK)
+namespace
+{
+// NOLINTNEXTLINE(bugprone-suspicious-include)
+#include "xsk-bpf-program.c"
+}
+#endif /* HAVE_XSK */
+
 void initializeBPFProgramAndMaps(const std::string& mapPath, const std::string& itfName, bool forceGeneric)
 {
   struct ProgramContext
@@ -399,17 +407,21 @@ void initializeBPFProgramAndMaps(const std::string& mapPath, const std::string& 
     if (mapPath != lockedData->value().d_mapPath) {
       throw std::runtime_error("Trying to load the XSK (AF_XDP) BPF program with a different map path (loaded path is '" + lockedData->value().d_mapPath + "', new path is '" + mapPath + "'");
     }
-    return;
+  }
+  else {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
+    auto result = dnsdist::bpf::loadProgramWithMaps(dnsdist::bpf::ProgramType::XDP, xsk_bpf_program_source_stripped_o, xsk_bpf_program_source_stripped_o_len, mapPath);
+    if (!result.has_value()) {
+      throw std::runtime_error("Error loading the XSK BPF program: " + result.error());
+    }
+    *lockedData = ProgramContext{mapPath, std::move(result.value())};
   }
 
-  auto result = dnsdist::bpf::loadProgramWithMaps(dnsdist::bpf::ProgramType::XDP, dnsdist::xsk::xsk_bpf_program_o, dnsdist::xsk::xsk_bpf_program_o_len, mapPath);
-  if (!result.has_value()) {
-    throw std::runtime_error("Error loading the XSK BPF program: " + result.error());
-  }
-  *lockedData = ProgramContext{mapPath, std::move(result.value())};
-  auto attached = dnsdist::bpf::attachXSKProgramToInterface(lockedData->value().d_programData.d_programDescriptor, itfName, forceGeneric);
-  if (!attached.has_value()) {
-    throw std::runtime_error("Error attaching XSK program to interface '" + itfName + "': " + attached.error());
+  if (lockedData->has_value()) {
+    auto attached = dnsdist::bpf::attachXSKProgramToInterface(lockedData->value().d_programData.d_programDescriptor, itfName, forceGeneric);
+    if (!attached.has_value()) {
+      throw std::runtime_error("Error attaching XSK program to interface '" + itfName + "': " + attached.error());
+    }
   }
 }
 
