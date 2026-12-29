@@ -30,7 +30,7 @@ Since 2.2.0, :program:`dnsdist` loads the XDP program and attaches it to the net
 
 .. code-block:: lua
 
-  xsk = newXsk({ifName="enp1s0", NIC_queue_id=0, frameNums=65536"})
+  xsk = newXsk({ifName="enp1s0", NIC_queue_id=0, frameNums=65536})
 
 This ties the new object to the first receive queue on ``enp1s0``, allocating 65536 frames.
 
@@ -145,6 +145,7 @@ then with:
 .. code-block:: lua
 
   for i=1,8 do
+    -- note that this example uses the pre-2.2.0 syntax
     xsk = newXsk({ifName="enp1s0", NIC_queue_id=i-1, frameNums=65536, xskMapPath="/sys/fs/bpf/dnsdist/xskmap"})
     addLocal("192.0.2.1:53", {xskSocket=xsk, reusePort=true})
   end

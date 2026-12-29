@@ -1196,6 +1196,24 @@ static void handleEBPFConfiguration([[maybe_unused]] const dnsdist::rust::settin
 #endif /* defined(HAVE_EBPF) */
 }
 
+static void handleXSKConfiguration([[maybe_unused]] const dnsdist::rust::settings::XskConfiguration& xsk, [[maybe_unused]] bool configCheck)
+{
+#if defined(HAVE_XSK)
+  const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
+  for (const auto& xskEntry : xsk.sockets) {
+    auto map = std::make_shared<XSKMap>();
+    for (size_t counter = 0; counter < xskEntry.queues; ++counter) {
+      dnsdist::xsk::initializeBPFProgramAndMaps();
+      dnsdist::xsk::attachProgramToInterface(std::string(xskEntry.interface));
+      auto socket = std::make_shared<XskSocket>(xskEntry.frames, std::string(xskEntry.interface), counter, immutable.d_xskMapPath, immutable.d_xskForceGeneric);
+      dnsdist::xsk::g_xsk.push_back(socket);
+      map->push_back(std::move(socket));
+    }
+    registerType<XSKMap>(map, xskEntry.name);
+  }
+#endif /* defined(HAVE_XSK) */
+}
+
 static void handleCarbonConfiguration([[maybe_unused]] const ::rust::Vec<dnsdist::rust::settings::CarbonConfiguration>& carbonConfigs)
 {
 #ifndef DISABLE_CARBON
@@ -1273,18 +1291,7 @@ bool loadConfigurationFromFile(const std::string& fileName, [[maybe_unused]] boo
 
     handleEBPFConfiguration(globalConfig.ebpf, configCheck);
 
-#if defined(HAVE_XSK)
-    for (const auto& xskEntry : globalConfig.xsk) {
-      auto map = std::make_shared<XSKMap>();
-      for (size_t counter = 0; counter < xskEntry.queues; ++counter) {
-        dnsdist::xsk::initializeBPFProgramAndMaps(std::string(xskEntry.map_path), std::string(xskEntry.interface), xskEntry.force_generic);
-        auto socket = std::make_shared<XskSocket>(xskEntry.frames, std::string(xskEntry.interface), counter, std::string(xskEntry.map_path), xskEntry.force_generic);
-        dnsdist::xsk::g_xsk.push_back(socket);
-        map->push_back(std::move(socket));
-      }
-      registerType<XSKMap>(map, xskEntry.name);
-    }
-#endif /* defined(HAVE_XSK) */
+    handleXSKConfiguration(globalConfig.xsk, configCheck);
 
     loadBinds(context, globalConfig.binds);
 

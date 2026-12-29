@@ -71,6 +71,7 @@ struct ImmutableConfiguration
   std::vector<std::shared_ptr<ClientState>> d_frontends;
   std::string d_snmpDaemonSocketPath;
   std::string d_loggingBackend;
+  std::string d_xskMapPath{"/sys/fs/bpf/dnsdist/"};
 #ifdef __linux__
   // On Linux this gives us 128k pending queries (default is 8192 queries),
   // which should be enough to deal with huge spikes
@@ -122,6 +123,7 @@ struct ImmutableConfiguration
   bool d_snmpTrapsEnabled{false};
   bool d_structuredLogging{true};
   bool d_structuredLoggingUseServerID{false};
+  bool d_xskForceGeneric{false};
 };
 
 /* this part of the configuration can be updated at runtime via

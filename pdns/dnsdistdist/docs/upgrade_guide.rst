@@ -55,7 +55,7 @@ AF_XDP / XSK changes
 ^^^^^^^^^^^^^^^^^^^^
 
 The use of an external program to load the ``AF_XDP``/``XSK`` program into the kernel and attach it to network interfaces is no longer needed. :program:`dnsdist` does that automatically when loading the configuration.
-Due to this change, the path passed to :func:`newXsk` is now the directory where eBPF pinned maps are located (defaults to ``/sys/fs/bpf/dnsdist``), and no longer the path of one specific map. The names of some eBPF pinned maps have also changed:
+Due to this change, the path passed to :func:`newXsk` is now deprecated. The :func:`setXSKSettings` function can be used to set the directory where eBPF pinned maps are located (defaults to ``/sys/fs/bpf/dnsdist``) instead. The names of some eBPF pinned maps have also changed:
 
 * ``addr-v4`` is now ``addr4``
 * ``addr-v6`` is now ``addr6``

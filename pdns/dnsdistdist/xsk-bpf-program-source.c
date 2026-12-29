@@ -59,7 +59,7 @@ struct {
 } progsarray SEC(".maps");
 #endif /* DISABLE_LOGGING */
 
-// /sys/fs/bpf/dnsdist/cdir4
+// /sys/fs/bpf/dnsdist/cidr4
 struct {
   __uint(type, BPF_MAP_TYPE_LPM_TRIE);
   __uint(max_entries, DDIST_MAPS_SIZE);
@@ -69,7 +69,7 @@ struct {
   __uint(pinning, LIBBPF_PIN_BY_NAME);
 } cidr4 SEC(".maps");
 
-// /sys/fs/bpf/dnsdist/cdir6
+// /sys/fs/bpf/dnsdist/cidr6
 struct {
   __uint(type, BPF_MAP_TYPE_LPM_TRIE);
   __uint(max_entries, DDIST_MAPS_SIZE);

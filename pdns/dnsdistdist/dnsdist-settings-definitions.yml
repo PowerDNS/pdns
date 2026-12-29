@@ -151,9 +151,9 @@ global:
       skip-serde: true
       description: "List of rules executed when a XFR response is received"
     - name: "xsk"
-      type: "Vec<XskConfiguration>"
+      type: "XskConfiguration"
       default: true
-      description: "List of AF_XDP / XSK objects"
+      description: "AF_XDP / XSK settings"
     - name: "timeout_response_rules"
       type: "Vec<ResponseRuleConfiguration>"
       default: true
@@ -2471,6 +2471,28 @@ timed_ip_set:
       description: "The name of this set"
 
 xsk:
+  description: "``AF_XDP`` / ``XSK`` settings"
+  parameters:
+    - name: "map_path"
+      type: "String"
+      default: "/sys/fs/bpf/dnsdist"
+      description: "The filesystem path of the directory where BPF maps will be pinned to, to allow external ``BPF`` tools to communicate with :program:`dnsdist`. Default is ``/sys/fs/bpf/dnsdist``. It only makes sense to change this if you have several instances of :program:`dnsdist` using ``XSK`` on the same host."
+      version_added: 2.2.0
+      lua-name: "setXSKSettings"
+    - name: "force_generic"
+      type: "bool"
+      default: "false"
+      description: "Whether the kernel should use the generic ``XDP_SKB`` mode (``true``) rather than automatically determine if the hardware or driver support ``AF_XDP`` (``false``, the default). The ``XDP_SKB`` mode is slower but might be useful to work around faulty implementations in hardware or device drivers. Before 2.2.0 the generic ``XDP_SKB`` mode was always used."
+      version_added: 2.2.0
+      lua-name: "setXSKSettings"
+    - name: "sockets"
+      type: "Vec<XskSocketConfiguration>"
+      default: true
+      description: "List of XSK socket objects"
+      version_added: 2.2.0
+      lua-name: "newXSK"
+
+xsk_socket:
   description: "An ``XSK`` / ``AF_XDP`` socket object"
   parameters:
     - name: "name"
@@ -2492,9 +2514,4 @@ xsk:
       description: "The filesystem path of the directory where BPF maps will be pinned to, to allow external ``XDP`` tools to communicate with :program:`dnsdist`. The same path should be used for all XSK sockets. It only makes sense to change the default value if you have several instances of dnsdist using ``XSK`` on the same host."
       changes:
         - version: "2.2.0"
-          content: "This setting used to take the path of a specific map used to communicate with the kernel space XDP program, usually ``/sys/fs/bpf/dnsdist/xskmap`` and now takes the path of the directory where all BPF maps are located."
-    - name: "force_generic"
-      type: "bool"
-      default: "false"
-      description: "Whether the kernel should use the generic ``XDP_XSK`` mode (``true``) rather that automatically determine if the hardware or driver support ``AF_XDP`` (``false``, the default). The ``XDP_XSK`` mode is slower but might be useful to work around faulty implementations in hardware or device drivers. Before 2.2.0 the generic ``XDP_XSK`` mode was always used."
-      version_added: 2.2.0
+          content: "This setting used to take the path of a specific map used to communicate with the kernel space XDP program, usually ``/sys/fs/bpf/dnsdist/xskmap`` and is now deprecated. See ``xsk.map_path`` instead."
