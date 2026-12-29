@@ -456,7 +456,7 @@ endif
 
 if have_xsk
   clang_bpf = find_program('clang', version: '>= 10.0.0', required: true)
-  strip = find_program('strip', required: true)
+  strip = find_program('llvm-strip', required: true)
   xxd = find_program('xxd', required: true)
   xsk_bpf_obj = custom_target(
     'xsk-bpf-program-object',
