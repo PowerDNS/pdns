@@ -420,7 +420,9 @@ int xdp_dns_filter(struct xdp_md* ctx)
 res:
   switch (r) {
   case XDP_REDIRECT:
-    return bpf_redirect_map(&xskmap, ctx->rx_queue_index, 0);
+    // Setting flags to XDP_PASS  so that the packet is passed to the regular
+    // stack if there is no match (which probably means dnsdist has been stopped).
+    return bpf_redirect_map(&xskmap, ctx->rx_queue_index, XDP_PASS);
   case XDP_TX: { // swap MAC addresses
     uint8_t swap_eth[ETH_ALEN];
     memcpy(swap_eth, eth->h_dest, ETH_ALEN);
