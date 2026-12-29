@@ -71,13 +71,13 @@ struct BPFProgramData
 {
   /* This object needs to exist as long as the related program is in use. */
   BPFObjectPtr d_objPtr{nullptr, nullptr};
-  FDWrapper d_programDescriptor{};
+  int d_programDescriptor{-1};
 };
 
 /* Loads a BPF program in kernel space via libbpf, creating and pinning maps if needed. */
 pdns::expected<BPFProgramData, std::string> loadProgramWithMaps(ProgramType type, const void* content, size_t contentSize, const std::string& mapPinningPath);
 #if defined(HAVE_XSK)
-pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& desc, const std::string& itfName, bool forceGeneric);
+pdns::expected<bool, std::string> attachXSKProgramToInterface(int desc, const std::string& itfName, bool forceGeneric);
 #endif /* HAVE_XSK */
 #endif /* HAVE_LIBBPF */
 }

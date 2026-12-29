@@ -357,16 +357,17 @@ pdns::expected<BPFProgramData, std::string> loadProgramWithMaps(ProgramType type
     return pdns::unexpected<std::string>("Error loading XDP program: " + stringerror());
   }
 
-  auto desc = FDWrapper(bpf_program__fd(mainProgram));
-  if (desc.getHandle() == -1) {
+  /* be careful, this descriptor is owned by the bpf_object */
+  auto desc = bpf_program__fd(mainProgram);
+  if (desc == -1) {
     return pdns::unexpected<std::string>("Unable to get XDP program descriptor");
   }
 
-  return BPFProgramData{std::move(obj), std::move(desc)};
+  return BPFProgramData{std::move(obj), desc};
 }
 
 #if defined(HAVE_XSK)
-pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& desc, const std::string& itfName, bool forceGeneric)
+pdns::expected<bool, std::string> attachXSKProgramToInterface(int desc, const std::string& itfName, bool forceGeneric)
 {
   auto itfIndex = if_nametoindex(itfName.c_str());
   if (itfIndex == 0) {
@@ -374,7 +375,7 @@ pdns::expected<bool, std::string> attachXSKProgramToInterface(const FDWrapper& d
   }
 
   uint32_t flags = forceGeneric ? XDP_FLAGS_SKB_MODE : 0U;
-  auto ret = bpf_xdp_attach(static_cast<int>(itfIndex), desc.getHandle(), flags, nullptr);
+  auto ret = bpf_xdp_attach(static_cast<int>(itfIndex), desc, flags, nullptr);
   if (ret != 0) {
     return pdns::unexpected<std::string>("Unable to attach the XSK program to the network interface named: '" + itfName + "': " + stringerror());
   }
