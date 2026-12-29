@@ -422,7 +422,7 @@ void attachProgramToInterface(const std::string& itfName)
 {
   const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
   auto lockedData = s_xskProgramData.lock();
-  if (lockedData->has_value()) {
+  if (!lockedData->has_value()) {
     return;
   }
   auto attached = dnsdist::bpf::attachXSKProgramToInterface(lockedData->value().d_programData.d_programDescriptor, itfName, immutable.d_xskForceGeneric);
