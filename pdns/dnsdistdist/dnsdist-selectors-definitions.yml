@@ -19,7 +19,7 @@
   parameters:
     - name: "selector_name"
       type: "String"
-      descripton: "The selector name"
+      description: "The selector name"
 - name: "DNSSEC"
   description: "Matches queries with the DO flag set"
 - name: "DSTPort"

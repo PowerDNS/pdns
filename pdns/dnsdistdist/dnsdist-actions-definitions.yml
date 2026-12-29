@@ -10,7 +10,7 @@
   parameters:
     - name: "action_name"
       type: "String"
-      descripton: "The action name"
+      description: "The action name"
 - name: "continue"
   description: "Execute the specified action and override its return with None, making it possible to continue the processing. Subsequent rules are processed after this action"
   skip-cpp: true
