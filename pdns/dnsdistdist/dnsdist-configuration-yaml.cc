@@ -1198,11 +1198,16 @@ static void handleEBPFConfiguration([[maybe_unused]] const dnsdist::rust::settin
 #endif /* defined(HAVE_EBPF) */
 }
 
-static void handleXSKConfiguration([[maybe_unused]] const dnsdist::rust::settings::XskConfiguration& xsk, [[maybe_unused]] bool configCheck)
+static void handleXSKConfiguration([[maybe_unused]] const Context& context, [[maybe_unused]] const dnsdist::rust::settings::XskConfiguration& xsk, [[maybe_unused]] bool configCheck)
 {
 #if defined(HAVE_XSK)
   const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
   for (const auto& xskEntry : xsk.sockets) {
+    if (!xskEntry.map_path.empty()) {
+      SLOG(warnlog("Passing xskMapPath to newXSK() is now ignored, use xsk.map_path instead"),
+           context.logger->info(Logr::Warning, "Passing map_path to xsk.sockets entries is ignored, please use xsk.map_path"));
+    }
+
     auto map = std::make_shared<XSKMap>();
     for (size_t counter = 0; counter < xskEntry.queues; ++counter) {
       std::shared_ptr<XskSocket> socket;
@@ -1296,7 +1301,7 @@ bool loadConfigurationFromFile(const std::string& fileName, [[maybe_unused]] boo
 
     handleEBPFConfiguration(globalConfig.ebpf, configCheck);
 
-    handleXSKConfiguration(globalConfig.xsk, configCheck);
+    handleXSKConfiguration(context, globalConfig.xsk, configCheck);
 
     loadBinds(context, globalConfig.binds);
 
