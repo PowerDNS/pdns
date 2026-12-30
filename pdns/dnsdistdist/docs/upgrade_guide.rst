@@ -62,7 +62,7 @@ Due to this change, the path passed to :func:`newXsk` is now deprecated. The :fu
 * ``xsk-destinations-v4`` is now ``xskdests4``
 * ``xsk-destinations-v6`` is now ``xskdests6``
 
-The YAML configuration format has also been revamped to take these changes into accounts, and existing configurations will have to be updated.
+The YAML configuration format has also been revamped to take these changes into account, and existing configurations will have to be updated.
 
 The maximum number of network queues has been updated from 64 to 256. This change will require manually removing the existing ``xskmap`` after upgrading :program:`dnsdist` (or rebooting the system).
 

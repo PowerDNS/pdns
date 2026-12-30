@@ -466,7 +466,7 @@ if have_xsk
          clang_bpf,
          '-target',
          'bpf',
-         # Debian and derivatices keep asm/types.h in a multiarch directory (wonderful).
+         # Debian and derivatives keep asm/types.h in a multiarch directory (wonderful).
          # The good news is that the parameter is harmless if the directory does not exist.
          # It likely does not work on all architectures but should be OK on the ones we care about (for XSK anyway).
          '-idirafter', '/usr/include' / host_machine.cpu_family() + '-linux-gnu',
