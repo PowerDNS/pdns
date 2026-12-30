@@ -69,7 +69,7 @@ class QUICTests(object):
             (_, receivedResponse) = self.sendQUICQuery(query, response=None, useQueue=False, passExceptions=True)
             self.fail()
         except StreamResetError as e:
-            self.assertEqual(e.error, 5);
+            self.assertEqual(e.error, self.getExpectedErrorCode())
 
     def testDroppedResponse(self):
         """
@@ -83,7 +83,7 @@ class QUICTests(object):
             (_, _) = self.sendQUICQuery(query, response=backendResponse, passExceptions=True)
             self.fail()
         except StreamResetError as e:
-            self.assertEqual(e.error, 5)
+            self.assertEqual(e.error, self.getExpectedErrorCode())
 
     def testRefused(self):
         """
@@ -128,7 +128,7 @@ class QUICTests(object):
             (_, receivedResponse) = self.sendQUICQuery(query, response=None, useQueue=False, passExceptions=True)
             self.fail()
         except StreamResetError as e:
-            self.assertEqual(e.error, 5)
+            self.assertEqual(e.error, self.getExpectedErrorCode())
 
     def testQUICVeryLargeAnswer(self):
         """
@@ -165,7 +165,7 @@ class QUICACLTests(object):
             (_, receivedResponse) = self.sendQUICQuery(query, response=None, useQueue=False, passExceptions=True)
             self.fail()
         except StreamResetError as e:
-            self.assertEqual(e.error, 5);
+            self.assertEqual(e.error, self.getExpectedErrorCode())
             dropped = True
         self.assertTrue(dropped)
 
