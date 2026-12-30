@@ -998,7 +998,17 @@ IncomingTCPConnectionState::QueryProcessingResult IncomingTCPConnectionState::ha
       return QueryProcessingResult::Dropped;
     }
 
-    restoreDOHUnit(std::move(dnsQuestion.ids.du));
+    if (streamID) {
+      if (dnsQuestion.ids.du) {
+        restoreDOHUnit(std::move(dnsQuestion.ids.du));
+      }
+      else {
+        /* The DoH unit is no longer there, probably because the state has been reused in the meantime.
+           There is nothing we can do and it should have been properly handled already anyway. */
+        return QueryProcessingResult::Forwarded;
+      }
+    }
+
     // fallback to the normal flow
   }
 

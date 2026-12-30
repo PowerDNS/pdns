@@ -11,8 +11,27 @@ from quictests import (
     QUICGetLocalAddressOnAnyBindTests,
     QUICXFRTests,
     QUICTooLargeTests,
+    QUICPassToBackendFailure,
 )
 import doqclient
+
+
+class DOQCommon(object):
+    def getQUICConnection(self):
+        return self.getDOQConnection(self._doqServerPort, self._caCert)
+
+    def sendQUICQuery(self, query, response=None, useQueue=True, connection=None, passExceptions=False, rawQuery=False):
+        return self.sendDOQQuery(
+            self._doqServerPort,
+            query,
+            response=response,
+            caFile=self._caCert,
+            useQueue=useQueue,
+            serverName=self._serverName,
+            connection=connection,
+            passExceptions=passExceptions,
+            rawQuery=rawQuery,
+        )
 
 
 class TestDOQBogus(DNSDistTest):
@@ -45,24 +64,6 @@ class TestDOQBogus(DNSDistTest):
             self.fail()
         except doqclient.StreamResetError as e:
             self.assertEqual(e.error, 2)
-
-
-class DOQCommon(object):
-    def getQUICConnection(self):
-        return self.getDOQConnection(self._doqServerPort, self._caCert)
-
-    def sendQUICQuery(self, query, response=None, useQueue=True, connection=None, passExceptions=False, rawQuery=False):
-        return self.sendDOQQuery(
-            self._doqServerPort,
-            query,
-            response=response,
-            caFile=self._caCert,
-            useQueue=useQueue,
-            serverName=self._serverName,
-            connection=connection,
-            passExceptions=passExceptions,
-            rawQuery=rawQuery,
-        )
 
 
 class TestDOQ(DOQCommon, QUICTests, DNSDistTest):
@@ -339,5 +340,21 @@ class TestDOQTooLarge(DOQCommon, QUICTooLargeTests, DNSDistTest):
     newServer{address="127.0.0.1:%d", tcpOnly=true}
 
     addDOQLocal("127.0.0.1:%d", "%s", "%s")
+    """
+    _config_params = ["_testServerPort", "_doqServerPort", "_serverCert", "_serverKey"]
+
+
+class TestDOQPassToBackendFailure(DOQCommon, QUICPassToBackendFailure, DNSDistTest):
+    _serverKey = "server.key"
+    _serverCert = "server.chain"
+    _serverName = "tls.tests.dnsdist.org"
+    _caCert = "ca.pem"
+    _doqServerPort = pickAvailablePort()
+    _dohBaseURL = "https://%s:%d/" % (_serverName, _doqServerPort)
+    _config_template = """
+    newServer{address="127.0.0.1:%d", tcpOnly=true}
+    addDOQLocal("127.0.0.1:%d", "%s", "%s")
+    -- no worker, to simulate a failure
+    setMaxTCPClientThreads(0)
     """
     _config_params = ["_testServerPort", "_doqServerPort", "_serverCert", "_serverKey"]

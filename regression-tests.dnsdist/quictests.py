@@ -244,3 +244,23 @@ class QUICTooLargeTests(object):
         # None over DoQ
         if receivedResponse is not None:
             self.assertEqual(receivedResponse, {b":status": b"400", b"content-length": b"24"})
+
+
+class QUICPassToBackendFailure(object):
+    def testFailureIsHandled(self):
+        """
+        QUIC: Pass to backend failure
+        """
+        name = "pass-to-backend.quic.tests.powerdns.com."
+        query = dns.message.make_query(name, "A", "IN")
+        query.id = 0
+
+        # do it twice, to check that the process is still running after the first one, just in case
+        for _ in range(2):
+            try:
+                self.sendQUICQuery(query, response=None, useQueue=False, passExceptions=True)
+                self.fail()
+            except StreamResetError:
+                pass
+            except TimeoutError:
+                self.fail()

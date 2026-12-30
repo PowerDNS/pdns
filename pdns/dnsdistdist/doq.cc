@@ -399,6 +399,7 @@ static void processDOQQuery(DOQUnitUniquePtr&& doqUnit)
   uint16_t queryId = 0;
   ComboAddress remote;
 
+  bool unitMoved = false;
   try {
 
     remote = unit->ids.origRemote;
@@ -521,23 +522,34 @@ static void processDOQQuery(DOQUnitUniquePtr&& doqUnit)
     unit->ids.origID = htons(queryId);
     unit->tcp = true;
 
+    /* copy what we need to report an error if needed */
+    const auto streamID = unit->streamID;
+    const auto serverConnID = unit->serverConnID;
     /* this moves unit->ids, careful! */
     auto cpq = std::make_unique<DOQCrossProtocolQuery>(std::move(unit), false);
+    unitMoved = true;
     cpq->query.d_proxyProtocolPayload = std::move(proxyProtocolPayload);
 
-    if (downstream->passCrossProtocolQuery(std::move(cpq))) {
-      return;
+    try {
+      /* this can throw if no TCP workers have been created.. */
+      if (downstream->passCrossProtocolQuery(std::move(cpq))) {
+        return;
+      }
     }
-    /* On exceptional cases, cpq is moved but returns false above. So we check to make sure. See https://github.com/PowerDNS/pdns/issues/17109 */
-    // NOLINTNEXTLINE(bugprone-use-after-move): the behaviour of a moved std::unique_ptr is actually specified
-    if (cpq) {
-      unit = cpq->releaseDU();
-      handleImmediateResponse(std::move(unit), "DoQ internal error");
+    catch (const std::exception& exp) {
+      VERBOSESLOG(infolog("Exception while passing a DoQ query from %s, id %d, to the backend: %s", remote.toStringWithPort(), queryId, exp.what()),
+                  dsc->df->getLogger().error(Logr::Info, exp.what(), "Exception while passing a DoQ query to the backend", "client.address", Logging::Loggable(remote), "dns.question.id", Logging::Loggable(queryId)));
+    }
+
+    /* if we are here, we failed to pass the query to the backend and the unit is in bad shape so we cannot use it to call handleImmediateResponse() */
+    auto conn = getConnection(dsc->df->d_server_config->d_connections, serverConnID);
+    if (conn) {
+      handleResponse(*dsc->df, *conn, streamID, PacketBuffer());
     }
     return;
   }
   catch (const std::exception& e) {
-    if (unit) {
+    if (!unitMoved && unit) {
       VERBOSESLOG(infolog("Got an error in DOQ question thread while parsing a query from %s, id %d: %s", remote.toStringWithPort(), queryId, e.what()),
                   unit->dsc->df->getLogger().error(Logr::Info, e.what(), "Got an error in DOQ question thread while parsing a query", "client.address", Logging::Loggable(remote), "dns.question.id", Logging::Loggable(queryId)));
       handleImmediateResponse(std::move(unit), "DoQ internal error");
