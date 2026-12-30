@@ -946,6 +946,7 @@ public:
 #ifdef HAVE_XSK
   void registerXsk(std::vector<std::shared_ptr<XskSocket>>& xsks);
   [[nodiscard]] ComboAddress pickSourceAddressForSending();
+  void updateXSKDestinations();
 #endif /* HAVE_XSK */
 
   dnsdist::Protocol getProtocol() const
