@@ -496,7 +496,7 @@ if have_xsk
   xsk_bpf_includes = custom_target(
     'xsk-bpf-program-includes',
     input: xsk_bpf_obj_stripped[0],
-    output: 'xsk-bpf-program.c',
+    output: 'xsk-bpf-program.h',
     command: [
       xxd,
       '-i',

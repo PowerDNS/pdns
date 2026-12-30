@@ -391,8 +391,7 @@ bool XskProcessQuery(ClientState& clientState, XskPacket& packet)
 #if defined(HAVE_XSK)
 namespace
 {
-// NOLINTNEXTLINE(bugprone-suspicious-include)
-#include "xsk-bpf-program.c"
+#include "xsk-bpf-program.h"
 }
 #endif /* HAVE_XSK */
 
