@@ -72,10 +72,11 @@ private:
 
   struct filestate
   {
-    filestate(FILE* filePtr, std::string filename) :
-      d_fp(filePtr), d_filename(std::move(filename)) {}
+    filestate(FILE* filePtr, std::string filename, ZoneName origin) :
+      d_fp(filePtr), d_filename(std::move(filename)), d_origin(origin) {}
     FILE* d_fp;
     std::string d_filename;
+    ZoneName d_origin;
     int d_lineno{0};
   };
 

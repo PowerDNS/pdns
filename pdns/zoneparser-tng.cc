@@ -79,7 +79,7 @@ void ZoneParserTNG::stackFile(const std::string& fname)
     throw std::system_error(errorCode, "Unable to open file '" + fname + "': " + stringerror(err));
   }
 
-  filestate state(filePtr, fname);
+  filestate state(filePtr, fname, d_zonename);
   d_filestates.push(state);
   d_fromfile = true;
   d_fileset.emplace_back(fname, stat.st_ctime);
@@ -726,6 +726,9 @@ bool ZoneParserTNG::getLine()
     }
     fclose(d_filestates.top().d_fp); // NOLINT(cppcoreguidelines-owning-memory)
     d_filestates.pop();
+    if (!d_filestates.empty()) {
+      d_zonename = d_filestates.top().d_origin;
+    }
   }
   return false;
 }
