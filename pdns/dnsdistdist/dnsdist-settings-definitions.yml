@@ -760,7 +760,7 @@ dynamic_rule:
     - name: "tag_name"
       type: "String"
       default: ""
-      descripton: "If ``action`` is set to ``SetTag``, the name of the tag that will be set"
+      description: "If ``action`` is set to ``SetTag``, the name of the tag that will be set"
     - name: "tag_value"
       type: "String"
       default: "0"
@@ -1091,7 +1091,7 @@ incoming_doh:
     - name: "provider"
       type: "String"
       default: "nghttp2"
-      descripton: "Which underlying HTTP2 library should be used"
+      description: "Which underlying HTTP2 library should be used"
       supported-values:
         - "nghttp2"
     - name: "paths"
@@ -2489,4 +2489,4 @@ xsk:
     - name: "map_path"
       type: "String"
       default: "/sys/fs/bpf/dnsdist/xskmap"
-      descripton: "The filesystem path this map will be pinned to, which allows the external ``XDP`` program to communicate with :program:`dnsdist`"
+      description: "The filesystem path this map will be pinned to, which allows the external ``XDP`` program to communicate with :program:`dnsdist`"
