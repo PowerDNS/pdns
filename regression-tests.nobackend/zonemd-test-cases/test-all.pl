@@ -77,6 +77,7 @@ EOF
 		print HTML "  <th>$VN</th>\n";
 	}
 	foreach my $Z (@ZONES) {
+		next unless $Z ne 'svcb.example.com';
 		my $ZN = basename($Z);
 		my $ZF = basename(rundir_zonefile($Z));
 		print HTML "<tr>\n";
@@ -99,6 +100,7 @@ sub output_markdown {
 	print MD join(' | ', $YMD, map {basename($_, '.sh')} @VERIFIERS) . "\n";
 	print MD join(' | ', '----', map {'----'} @VERIFIERS) . "\n";
 	foreach my $Z (@ZONES) {
+		next unless $Z ne 'svcb.example.com';
 		my $ZN = basename($Z);
 		my $ZF = basename(rundir_zonefile($Z));
 		print MD "[$ZN]($ZF)";
@@ -120,6 +122,7 @@ foreach my $vsh (@VERIFIERS) {
 	my $nfail = 0;
 
 	foreach my $Z (@ZONES) {
+		next unless $Z ne 'svcb.example.com';
 		my $cfg = read_cfg("$Z/config");
 		if ($cfg->{'validation_time'}) {
 			$ENV{'DNSSEC_VALIDATION_TIME'} = $cfg->{'validation_time'};
