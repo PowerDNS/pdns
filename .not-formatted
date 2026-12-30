@@ -88,7 +88,6 @@
 ./pdns/nsec3dig.cc
 ./pdns/nsecrecords.cc
 ./pdns/packetcache.hh
-./pdns/pdns_hw.cc
 ./pdns/pdnsexception.hh
 ./pdns/pdnsutil.cc
 ./pdns/pkcs11signers.cc
