@@ -1,6 +1,7 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
 #include <fcntl.h>
 #include <fstream>
 #include <iomanip>
@@ -2207,6 +2208,8 @@ static std::vector<DNSRecord>fillTempZoneFile(int& tmpfd, const char* tmpnam, Do
 static bool parseZoneFile(const char* tmpnam, int& errorline, std::vector<DNSRecord>& records)
 {
   records.clear();
+  // No need to pass a specific directory here, as the file we create does not
+  // contain $INCLUDE directives.
   ZoneParserTNG zpt(tmpnam, g_rootzonename, "", ::arg().mustDo("upgrade-unknown-types"));
   zpt.setMaxGenerateSteps(::arg().asNum<size_t>("max-generate-steps"));
   zpt.setMaxIncludes(::arg().asNum<size_t>("max-include-depth"));
@@ -2685,7 +2688,8 @@ static int loadZone(const ZoneName& zone, const string& fname) {
     }
   }
   DNSBackend* db = di.backend;
-  ZoneParserTNG zpt(fname, zone, "", ::arg().mustDo("upgrade-unknown-types"));
+  std::filesystem::path path(fname);
+  ZoneParserTNG zpt(fname, zone, path.parent_path(), ::arg().mustDo("upgrade-unknown-types"));
   zpt.setDefaultTTL(::arg().asNum("default-ttl"));
   zpt.setMaxGenerateSteps(::arg().asNum<size_t>("max-generate-steps"));
 
