@@ -25,7 +25,7 @@ These are all the functions, objects and methods related to :doc:`../advanced/xs
 
   .. versionadded:: 2.2.0
 
-  This function sets some options related to the use of XSK/AF_XDP.
+  This function sets some options related to the use of XSK/AF_XDP. It should be called before any call to :func:`newXSK`, or the wrong path to BPF maps might be used.
 
   :param table options: A table with key: value pairs with listen options.
 

@@ -417,12 +417,17 @@ void initializeBPFProgramAndMaps()
   *lockedData = ProgramContext{std::move(result.value())};
 }
 
+[[nodiscard]] bool isProgramLoaded()
+{
+  return s_xskProgramData.lock()->has_value();
+}
+
 void attachProgramToInterface(const std::string& itfName)
 {
   const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
   auto lockedData = s_xskProgramData.lock();
   if (!lockedData->has_value()) {
-    return;
+    throw std::runtime_error("Trying to attach the XSK program to interface '" + itfName + "' but the program has not been loaded yet!");
   }
   auto attached = dnsdist::bpf::attachXSKProgramToInterface(lockedData->value().d_programData.d_programDescriptor, itfName, immutable.d_xskForceGeneric);
   if (!attached.has_value()) {

@@ -986,10 +986,13 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
   using xskopt_t = LuaAssociativeTable<boost::variant<bool, uint32_t, std::string>>;
   luaCtx.writeFunction("setXSKSettings", [client](xskopt_t opts) {
     if (dnsdist::configuration::isImmutableConfigurationDone()) {
-      throw std::runtime_error("setXSKSettings() only can be used at configuration time!");
+      throw std::runtime_error("setXSKSettings() can only be used at configuration time!");
     }
     if (client) {
       return;
+    }
+    if (dnsdist::xsk::isProgramLoaded()) {
+      throw std::runtime_error("setXSKSettings() must be called before any call to newXSK!");
     }
     if (opts.count("mapPath") == 1) {
       auto path = boost::get<std::string>(opts["mapPath"]);
@@ -1008,7 +1011,7 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
   });
   luaCtx.writeFunction("newXsk", [client, configCheck](xskopt_t opts) {
     if (dnsdist::configuration::isImmutableConfigurationDone()) {
-      throw std::runtime_error("newXsk() only can be used at configuration time!");
+      throw std::runtime_error("newXsk() can only be used at configuration time!");
     }
     if (client) {
       return std::shared_ptr<XskSocket>(nullptr);
