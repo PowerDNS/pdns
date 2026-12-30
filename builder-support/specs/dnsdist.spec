@@ -59,6 +59,8 @@ BuildRequires: fstrm-devel
 %if ( "%{_arch}" != "aarch64" && 0%{?rhel} >= 8 ) || ( "%{_arch}" == "aarch64" && 0%{?rhel} >= 9 )
 BuildRequires: libbpf-devel
 BuildRequires: libxdp-devel
+BuildRequires: llvm
+BuildRequires: xxd
 %endif
 
 %description

@@ -26,13 +26,14 @@ Build-Depends: debhelper (>= 10),
                libwslay-dev,
                libxdp-dev [linux-any],
                lld,
-               llvm,
+               llvm [linux-any],
                meson,
                ninja-build,
                pkg-config,
                python3-yaml,
                ragel,
-               systemd-dev | systemd [linux-any]
+               systemd-dev | systemd [linux-any],
+               xxd [linux-any]
 Standards-Version: 4.1.5
 Homepage: https://dnsdist.org
 
