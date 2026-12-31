@@ -177,8 +177,10 @@ void AuthZoneCache::replace(const vector<std::tuple<ZoneName, domainid_t>>& zone
     // There should be a setReplacePending() call prior to every replace()
     // call.
     if (pending->d_replacePending == 0) {
-      SLOG(g_log << Logger::Error << "Logic error in zone cache replace() usage" << endl,
-           d_log->info(Logr::Error, "Logic error in zone cache replace() usage"));
+      SLOG(g_log << Logger::Error << "Logic error in zone cache replace() usage. The zone cache might be out-of-date, use of 'pdns_control purge' might be necessary." << endl,
+           d_log->info(Logr::Error, "Logic error in zone cache replace() usage. The zone cache might be out-of-date, use of 'pdns_control purge' might be necessary."));
+      // Continue anyway, but make sure we won't underflow.
+      ++(pending->d_replacePending);
     }
     for (const auto& [zone, id, insert] : pending->d_pendingUpdates) {
       CacheValue val;
@@ -284,8 +286,10 @@ void AuthZoneCache::setReplacePending()
 
   {
     auto pending = d_pending.lock();
+    // We used to clear d_pendingUpdates here, but at best this should only
+    // be done if d_replacePending was zero, and then the subsequent call to
+    // replace() will clear it anyway.
     ++(pending->d_replacePending);
-    pending->d_pendingUpdates.clear();
   }
 }
 
