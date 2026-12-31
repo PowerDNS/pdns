@@ -143,26 +143,27 @@ include                 BEGIN(incl);
 
 
 
-zone			return ZONETOK;
+zone                    return ZONETOK;
 
-file			return FILETOK;
+file                    return FILETOK;
 options                 return OPTIONSTOK;
-also-notify		return ALSONOTIFYTOK;
+also-notify             return ALSONOTIFYTOK;
 acl                     return ACLTOK;
 logging                 return LOGGINGTOK;
 directory               return DIRECTORYTOK;
 masters                 return PRIMARYTOK;
 primaries               return PRIMARYTOK;
 type                    return TYPETOK;
+port                    return PORTTOK;
 \"                      yy_push_state(quoted);
 <quoted>[^\"]*          yylval=strdup(yytext); return QUOTEDWORD;
 <quoted>\"              yy_pop_state();
-[^\" \t\n{};]*               yylval=strdup(yytext);return AWORD;
+[^\" \t\n{};]*          yylval=strdup(yytext);return AWORD;
 \{                      return OBRACE;
 \}                      return EBRACE;
 ;                       return SEMICOLON;
 \n                      linenumber++;
 [ \t]*                  ;
-\/\/.*$			;
-\#.*$			;
+\/\/.*$                 ;
+\#.*$                   ;
 %%
