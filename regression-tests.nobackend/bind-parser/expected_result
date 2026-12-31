@@ -1,0 +1,5 @@
+This is a Slave zone
+Primaries: 1.2.3.4:1234 5.6.7.8:53 9.10.11.12:4321 13.14.15.16:8765 
+Last time we got update from primary: Never
+No SOA serial found in database
+Zone is not actively secured

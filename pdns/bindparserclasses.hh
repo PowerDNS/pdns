@@ -89,6 +89,7 @@ class BindParser
   set<string> & getAlsoNotify() { return this->alsoNotify; } 
 
   static void lexer_error(const char *msg, const char *filename, int error);
+  static uint16_t parse_port(const char *text);
 
 private:
   string d_dir{"."};

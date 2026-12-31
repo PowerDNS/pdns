@@ -42,6 +42,7 @@ static void yyerror(const char *str)
 extern FILE *yyin;
 static BindParser *parent;
 BindDomainInfo s_di;
+uint16_t s_defaultport; /* for primaries specification */
 
 void BindParser::parse(const string &fname)
 {
@@ -127,11 +128,27 @@ void BindParser::lexer_error(const char* msg, const char* filename, int error)
   throw PDNSException(text);
 }
 
+uint16_t BindParser::parse_port(const char *txt)
+{
+  try {
+    return pdns::checked_stoi<uint16_t>(txt);
+  }
+  catch (std::exception& exc) {
+    lexer_error("invalid port number specification", nullptr, 0);
+    return 0; // silence warning
+  }
+}
+
 extern "C" {
 
 void lexer_error(const char* msg, const char* filename, int error)
 {
   BindParser::lexer_error(msg, filename, error);
+}
+
+static uint16_t parse_port(const char *txt)
+{
+  return BindParser::parse_port(txt);
 }
 
 }
@@ -140,6 +157,7 @@ void lexer_error(const char* msg, const char* filename, int error)
 
 %token AWORD QUOTEDWORD OBRACE EBRACE SEMICOLON ZONETOK FILETOK OPTIONSTOK
 %token DIRECTORYTOK ACLTOK LOGGINGTOK CLASSTOK TYPETOK PRIMARYTOK ALSONOTIFYTOK
+%token PORTTOK
 
 %%
 
@@ -254,6 +272,7 @@ term: AWORD
 	{
 		free($1);
 	}
+	| PORTTOK
 	;
 block:
 	OBRACE commands EBRACE
@@ -278,8 +297,7 @@ zone_command: command | global_zone_command | zone_also_notify_command
 global_zone_command: zone_file_command | zone_type_command | zone_primaries_command
 	;
 
-zone_primaries_command: PRIMARYTOK OBRACE primaries EBRACE
-	;
+zone_primaries_command: primaries_header primaries EBRACE;
 
 zone_also_notify_command: ALSONOTIFYTOK OBRACE zone_also_notify_list EBRACE
 	;
@@ -296,15 +314,29 @@ zone_also_notify: AWORD
         }
         ;
 
+primaries_header:
+        PRIMARYTOK OBRACE { s_defaultport = 53; } |
+        PRIMARYTOK PORTTOK AWORD OBRACE { s_defaultport = parse_port($3); };
+
 primaries: /* empty */
 	|
 	primaries primary SEMICOLON
+	|
+	primaries primarywithport SEMICOLON
 	;
 
 primary: AWORD
 	{
-		s_di.primaries.push_back(ComboAddress($1, 53));
+		s_di.primaries.push_back(ComboAddress($1, s_defaultport));
 		free($1);
+	}
+	;
+
+primarywithport: AWORD PORTTOK AWORD
+	{
+		s_di.primaries.push_back(ComboAddress($1, parse_port($3)));
+		free($1);
+		free($3);
 	}
 	;
 
