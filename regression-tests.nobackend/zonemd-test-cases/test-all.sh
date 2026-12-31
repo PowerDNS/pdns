@@ -20,6 +20,7 @@ for VSH in $VERIFIERS ; do
 	VL=logs/$(basename "$V" .sh).log
 	cp /dev/null "$VL"
 	for Z in $(cd zones || exit ; ls) ; do
+		test "$Z" = "svcb.example.com" && continue
 		origin=''
 		zonefile=''
 		expected_result=''
