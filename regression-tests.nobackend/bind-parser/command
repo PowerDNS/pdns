@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+
+> bind-parser/secondary.zone
+$PDNSUTIL --config-dir=bind-parser zone show secondary.zone
+rm -f bind-parser/secondary.zone
