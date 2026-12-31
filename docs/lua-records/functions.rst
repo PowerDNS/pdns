@@ -43,6 +43,8 @@ Functions available
 Record creation functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
+The :ref:`metrics endpoint <metrics-lua-health-checks>` exports the status of each checked target.
+
   .. _if-first-run:
 
 .. warning::
