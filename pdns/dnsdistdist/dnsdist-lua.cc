@@ -680,9 +680,11 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
                            ret->registerXsk(xskSockets);
                            std::string mac;
                            if (getOptionalValue<std::string>(vars, "MACAddr", mac) > 0) {
-                             auto* addr = ret->d_config.destMACAddr.data();
-                             // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-                             sscanf(mac.c_str(), "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx", addr, addr + 1, addr + 2, addr + 3, addr + 4, addr + 5);
+                             auto& addr = ret->d_config.destMACAddr;
+                             int parsed = 0;
+                             if (sscanf(mac.c_str(), "%2hhx:%2hhx:%2hhx:%2hhx:%2hhx:%2hhx%n", &addr.at(0), &addr.at(1), &addr.at(2), &addr.at(3), &addr.at(4), &addr.at(5), &parsed) != 6 || static_cast<size_t>(parsed) != mac.size()) {
+                               throw runtime_error("Unable to parse 'MACAddr' value '" + mac + "' on 'newServer' directive for '" + ret->d_config.remote.toStringWithPort() + "'");
+                             }
                            }
                            else {
                              mac = getMACAddress(ret->d_config.remote);
