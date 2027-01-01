@@ -108,9 +108,7 @@ private:
 #ifdef HAVE_EBPF
   struct Map
   {
-    Map()
-    {
-    }
+    Map() = default;
     Map(MapConfiguration, MapFormat);
     MapConfiguration d_config;
     uint32_t d_count{0};

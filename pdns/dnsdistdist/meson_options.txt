@@ -35,7 +35,7 @@ option('cdb', type: 'feature', value: 'auto', description: 'CDB key-value store 
 option('lmdb', type: 'feature', value: 'auto', description: 'LMDB key-value store support')
 option('quiche', type: 'feature', value: 'auto', description: 'Enable Quiche library support for DNS over QUIC and DNS over HTTP/3')
 option('re2', type: 'feature', value: 'auto', description: 'Enable re2 for regular expressions')
-option('xsk', type: 'feature', value: 'auto', description: 'Enable AF_XDP / XSK')
+option('xsk', type: 'feature', value: 'disabled', description: 'Enable AF_XDP / XSK')
 option('fuzz-targets', type: 'boolean', value: false, description: 'Enable fuzzing targets')
 option('ebpf', type: 'feature', value: 'auto', description: 'Enable eBPF support')
 option('fuzzer_ldflags', type: 'string', value: '', description: 'Linker flags used for the fuzzing targets (a path to the libFuzzer static library, for example)')

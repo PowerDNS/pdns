@@ -41,6 +41,9 @@ void XskClientThread(ClientState* clientState);
 void addDestinationAddress(const ComboAddress& addr);
 void removeDestinationAddress(const ComboAddress& addr);
 void clearDestinationAddresses();
+void initializeBPFProgramAndMaps();
+[[nodiscard]] bool isProgramLoaded();
+void attachProgramToInterface(const std::string& itfName);
 
 extern std::vector<std::shared_ptr<XskSocket>> g_xsk;
 }

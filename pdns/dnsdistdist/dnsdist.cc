@@ -1358,16 +1358,6 @@ int main(int argc, char** argv)
 #endif
     dnsdist::initRandom();
 
-#ifdef HAVE_XSK
-    try {
-      dnsdist::xsk::clearDestinationAddresses();
-    }
-    catch (const std::exception& exp) {
-      /* silently handle failures: at this point we don't even know if XSK is enabled,
-         and we might not have the correct map (not the default one). */
-    }
-#endif /* HAVE_XSK */
-
     ComboAddress clientAddress = ComboAddress();
 
     parseParameters(argc, argv, cmdLine, clientAddress);
@@ -1486,6 +1476,18 @@ int main(int argc, char** argv)
 
     dnsdist::configuration::setImmutableConfigurationDone();
 
+#ifdef HAVE_XSK
+    try {
+      if (dnsdist::xsk::isProgramLoaded()) {
+        dnsdist::xsk::clearDestinationAddresses();
+      }
+    }
+    catch (const std::exception& exp) {
+      SLOG(warnlog("Error while trying to clear the XSK destinations map: %s", exp.what()),
+           setupLogger->error(Logr::Warning, exp.what(), "Error while trying to clear the XSK destinations map"));
+    }
+#endif /* HAVE_XSK */
+
     {
       const auto& immutableConfig = dnsdist::configuration::getImmutableConfiguration();
       setTCPDownstreamMaxIdleConnectionsPerBackend(immutableConfig.d_outgoingTCPMaxIdlePerBackend);
@@ -1594,6 +1596,9 @@ int main(int argc, char** argv)
       if (backend->connected) {
         backend->start();
       }
+#if defined(HAVE_XSK)
+      backend->updateXSKDestinations();
+#endif
     }
 
     if (!cmdLine.remotes.empty()) {

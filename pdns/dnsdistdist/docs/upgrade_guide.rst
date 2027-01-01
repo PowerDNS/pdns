@@ -51,6 +51,21 @@ Additionally, the ``dnsdist_ffi_svc_record_parameters_set_additional_param`` FFI
 
    void dnsdist_ffi_svc_record_parameters_set_additional_param(dnsdist_ffi_svc_record_parameters* parameters, const char* key, const char* value, size_t valueLen)
 
+AF_XDP / XSK changes
+^^^^^^^^^^^^^^^^^^^^
+
+The use of an external program to load the ``AF_XDP``/``XSK`` program into the kernel and attach it to network interfaces is no longer needed. :program:`dnsdist` does that automatically when loading the configuration.
+Due to this change, the path passed to :func:`newXsk` is now deprecated. The :func:`setXSKSettings` function can be used to set the directory where eBPF pinned maps are located (defaults to ``/sys/fs/bpf/dnsdist``) instead. The names of some eBPF pinned maps have also changed:
+
+* ``addr-v4`` is now ``addr4``
+* ``addr-v6`` is now ``addr6``
+* ``xsk-destinations-v4`` is now ``xskdests4``
+* ``xsk-destinations-v6`` is now ``xskdests6``
+
+The YAML configuration format has also been revamped to take these changes into account, and existing configurations will have to be updated.
+
+The maximum number of network queues has been updated from 64 to 256. This change will require manually removing the existing ``xskmap`` after upgrading :program:`dnsdist` (or rebooting the system).
+
 2.1.0-beta2 to 2.1.0
 --------------------
 

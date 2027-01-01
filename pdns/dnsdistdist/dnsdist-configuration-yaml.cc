@@ -896,13 +896,15 @@ static void loadBinds(const Context& context, const ::rust::Vec<dnsdist::rust::s
 #if defined(HAVE_XSK)
           if (xskMap) {
             auto xsk = xskMap->at(idx);
-            state->xskInfo = XskWorker::create(XskWorker::Type::Bidirectional, xsk->sharedEmptyFrameOffset);
-            xsk->addWorker(state->xskInfo);
-            xsk->addWorkerRoute(state->xskInfo, listeningAddress);
-            state->xskInfoResponder = XskWorker::create(XskWorker::Type::OutgoingOnly, xsk->sharedEmptyFrameOffset);
-            xsk->addWorker(state->xskInfoResponder);
-            VERBOSESLOG(infolog("Enabling XSK in %s mode for incoming UDP packets to %s", xsk->getXDPMode(), listeningAddress.toStringWithPort()),
-                        context.logger->info(Logr::Info, "Enabling XSK for incoming UDP packet", "frontend.address", Logging::Loggable(listeningAddress), "xsk_mode", Logging::Loggable(xsk->getXDPMode())));
+            if (xsk) {
+              state->xskInfo = XskWorker::create(XskWorker::Type::Bidirectional, xsk->sharedEmptyFrameOffset);
+              xsk->addWorker(state->xskInfo);
+              xsk->addWorkerRoute(state->xskInfo, listeningAddress);
+              state->xskInfoResponder = XskWorker::create(XskWorker::Type::OutgoingOnly, xsk->sharedEmptyFrameOffset);
+              xsk->addWorker(state->xskInfoResponder);
+              VERBOSESLOG(infolog("Enabling XSK in %s mode for incoming UDP packets to %s", xsk->getXDPMode(), listeningAddress.toStringWithPort()),
+                          context.logger->info(Logr::Info, "Enabling XSK for incoming UDP packet", "frontend.address", Logging::Loggable(listeningAddress), "xsk_mode", Logging::Loggable(xsk->getXDPMode())));
+            }
           }
 #endif /* defined(HAVE_XSK) */
           config.d_frontends.emplace_back(std::move(state));
@@ -1196,6 +1198,32 @@ static void handleEBPFConfiguration([[maybe_unused]] const dnsdist::rust::settin
 #endif /* defined(HAVE_EBPF) */
 }
 
+static void handleXSKConfiguration([[maybe_unused]] const Context& context, [[maybe_unused]] const dnsdist::rust::settings::XskConfiguration& xsk, [[maybe_unused]] bool configCheck)
+{
+#if defined(HAVE_XSK)
+  const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
+  for (const auto& xskEntry : xsk.sockets) {
+    if (!xskEntry.map_path.empty()) {
+      SLOG(warnlog("Passing xskMapPath to newXSK() is now ignored, use xsk.map_path instead"),
+           context.logger->info(Logr::Warning, "Passing map_path to xsk.sockets entries is ignored, please use xsk.map_path"));
+    }
+
+    auto map = std::make_shared<XSKMap>();
+    for (size_t counter = 0; counter < xskEntry.queues; ++counter) {
+      std::shared_ptr<XskSocket> socket;
+      if (!configCheck) {
+        dnsdist::xsk::initializeBPFProgramAndMaps();
+        dnsdist::xsk::attachProgramToInterface(std::string(xskEntry.interface));
+        socket = std::make_shared<XskSocket>(xskEntry.frames, std::string(xskEntry.interface), counter, immutable.d_xskMapPath, immutable.d_xskForceGeneric);
+        dnsdist::xsk::g_xsk.push_back(socket);
+      }
+      map->push_back(std::move(socket));
+    }
+    registerType<XSKMap>(map, xskEntry.name);
+  }
+#endif /* defined(HAVE_XSK) */
+}
+
 static void handleCarbonConfiguration([[maybe_unused]] const ::rust::Vec<dnsdist::rust::settings::CarbonConfiguration>& carbonConfigs)
 {
 #ifndef DISABLE_CARBON
@@ -1273,17 +1301,7 @@ bool loadConfigurationFromFile(const std::string& fileName, [[maybe_unused]] boo
 
     handleEBPFConfiguration(globalConfig.ebpf, configCheck);
 
-#if defined(HAVE_XSK)
-    for (const auto& xskEntry : globalConfig.xsk) {
-      auto map = std::make_shared<XSKMap>();
-      for (size_t counter = 0; counter < xskEntry.queues; ++counter) {
-        auto socket = std::make_shared<XskSocket>(xskEntry.frames, std::string(xskEntry.interface), counter, std::string(xskEntry.map_path));
-        dnsdist::xsk::g_xsk.push_back(socket);
-        map->push_back(std::move(socket));
-      }
-      registerType<XSKMap>(map, xskEntry.name);
-    }
-#endif /* defined(HAVE_XSK) */
+    handleXSKConfiguration(context, globalConfig.xsk, configCheck);
 
     loadBinds(context, globalConfig.binds);
 

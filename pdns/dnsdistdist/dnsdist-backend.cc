@@ -66,7 +66,13 @@ void DownstreamState::addXSKDestination(int fd)
     auto addresses = d_socketSourceAddresses.write_lock();
     addresses->push_back(local);
   }
-  dnsdist::xsk::addDestinationAddress(local);
+
+  /* do not update the XSK map if the configuration is not done,
+     otherwise we might update the map of another dnsdist instance */
+  if (dnsdist::configuration::isImmutableConfigurationDone()) {
+    dnsdist::xsk::addDestinationAddress(local);
+  }
+
   for (size_t idx = 0; idx < d_xskSockets.size(); idx++) {
     d_xskSockets.at(idx)->addWorkerRoute(d_xskInfos.at(idx), local);
   }
@@ -81,11 +87,33 @@ void DownstreamState::removeXSKDestination(int fd)
     return;
   }
 
-  dnsdist::xsk::removeDestinationAddress(local);
+  /* do not update the XSK map if the configuration is not done,
+     otherwise we might update the map of another dnsdist instance */
+  if (dnsdist::configuration::isImmutableConfigurationDone()) {
+    dnsdist::xsk::removeDestinationAddress(local);
+  }
+
   for (auto& xskSocket : d_xskSockets) {
     xskSocket->removeWorkerRoute(local);
   }
 }
+
+void DownstreamState::updateXSKDestinations()
+{
+  /* do not update the XSK map if the configuration is not done,
+     otherwise we might update the map of another dnsdist instance */
+  if (!dnsdist::configuration::isImmutableConfigurationDone()) {
+    throw std::runtime_error("Trying to update the XSK destination map while configuration is not done!");
+  }
+
+  {
+    auto addresses = d_socketSourceAddresses.read_lock();
+    for (const auto& addr : *addresses) {
+        dnsdist::xsk::addDestinationAddress(addr);
+    }
+  }
+}
+
 #endif /* HAVE_XSK */
 
 void DownstreamState::disconnectSocket(int& socketDescriptor)

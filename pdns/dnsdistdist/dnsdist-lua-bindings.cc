@@ -983,10 +983,35 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
   });
 #endif /* HAVE_EBPF */
 #ifdef HAVE_XSK
-  using xskopt_t = LuaAssociativeTable<boost::variant<uint32_t, std::string>>;
-  luaCtx.writeFunction("newXsk", [client](xskopt_t opts) {
+  using xskopt_t = LuaAssociativeTable<boost::variant<bool, uint32_t, std::string>>;
+  luaCtx.writeFunction("setXSKSettings", [client](xskopt_t opts) {
     if (dnsdist::configuration::isImmutableConfigurationDone()) {
-      throw std::runtime_error("newXsk() only can be used at configuration time!");
+      throw std::runtime_error("setXSKSettings() can only be used at configuration time!");
+    }
+    if (client) {
+      return;
+    }
+    if (dnsdist::xsk::isProgramLoaded()) {
+      throw std::runtime_error("setXSKSettings() must be called before any call to newXSK!");
+    }
+    if (opts.count("mapPath") == 1) {
+      auto path = boost::get<std::string>(opts["mapPath"]);
+      dnsdist::configuration::updateImmutableConfiguration([&path](dnsdist::configuration::ImmutableConfiguration& config) {
+        config.d_xskMapPath = std::move(path);
+      });
+      opts.erase("mapPath");
+    }
+    if (opts.count("forceGeneric") == 1) {
+      auto generic = boost::get<bool>(opts["forceGeneric"]);
+      dnsdist::configuration::updateImmutableConfiguration([generic](dnsdist::configuration::ImmutableConfiguration& config) {
+        config.d_xskForceGeneric = generic;
+      });
+      opts.erase("forceGeneric");
+    }
+  });
+  luaCtx.writeFunction("newXsk", [client, configCheck](xskopt_t opts) {
+    if (dnsdist::configuration::isImmutableConfigurationDone()) {
+      throw std::runtime_error("newXsk() can only be used at configuration time!");
     }
     if (client) {
       return std::shared_ptr<XskSocket>(nullptr);
@@ -994,7 +1019,6 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
     uint32_t queue_id{};
     uint32_t frameNums{65536};
     std::string ifName;
-    std::string path("/sys/fs/bpf/dnsdist/xskmap");
     if (opts.count("ifName") == 1) {
       ifName = boost::get<std::string>(opts.at("ifName"));
     }
@@ -1011,9 +1035,20 @@ void setupLuaBindings(LuaContext& luaCtx, bool client, bool configCheck)
       frameNums = boost::get<uint32_t>(opts.at("frameNums"));
     }
     if (opts.count("xskMapPath") == 1) {
-      path = boost::get<std::string>(opts.at("xskMapPath"));
+      auto logger = dnsdist::logging::getTopLogger("configuration");
+      logger = logger->withValues("lua.function", Logging::Loggable("newXSK"));
+      SLOG(warnlog("Passing xskMapPath to newXSK() is now ignored, use setXSKSettings() instead"),
+           logger->info(Logr::Warning, "Passing xskMapPath to newXSK() is ignored, please use setXSKSettings instead"));
     }
-    auto socket = std::make_shared<XskSocket>(frameNums, ifName, queue_id, path);
+
+    if (configCheck) {
+      return std::shared_ptr<XskSocket>(nullptr);
+    }
+
+    dnsdist::xsk::initializeBPFProgramAndMaps();
+    dnsdist::xsk::attachProgramToInterface(ifName);
+    const auto& immutable = dnsdist::configuration::getImmutableConfiguration();
+    auto socket = std::make_shared<XskSocket>(frameNums, ifName, queue_id, immutable.d_xskMapPath, immutable.d_xskForceGeneric);
     dnsdist::xsk::g_xsk.push_back(socket);
     return socket;
   });

@@ -120,6 +120,7 @@ subdir('dnsdist-rust-lib')
 
 common_sources += files(
   src_dir / 'bpf-filter.cc',
+  src_dir / 'bpf-utils.cc',
   src_dir / 'capabilities.cc',
   src_dir / 'channel.cc',
   src_dir / 'coverage.cc',
@@ -451,6 +452,59 @@ if not fs.is_file(libdnsdist_dnslabeltext_gen)
   )
 
   libdnsdist_dnslabeltext_gen = ragel_generator.process(libdnsdist_dnslabeltext_source)
+endif
+
+if have_xsk
+  # we use llvm-strip which is guaranteed to be able to deal with BPF/BTF object files at this point
+  strip = find_program('llvm-strip', 'llvm-strip-' + clang_bpf.version().split('.')[0], required: true)
+  xxd = find_program('xxd', required: true)
+  xsk_bpf_obj = custom_target(
+    'xsk-bpf-program-object',
+    input: 'xsk-bpf-program-source.c',
+    output: 'xsk-bpf-program-source.o',
+    command: [
+         clang_bpf,
+         '-target',
+         'bpf',
+         # Debian and derivatives keep asm/types.h in a multiarch directory (wonderful).
+         # The good news is that the parameter is harmless if the directory does not exist.
+         # It likely does not work on all architectures but should be OK on the ones we care about (for XSK anyway).
+         '-idirafter', '/usr/include' / host_machine.cpu_family() + '-linux-gnu',
+         '-c',
+         '-O2',
+         # needed to get BTF information, but we will strip the debug info later
+         '-g',
+         '-Wall',
+         '-Wextra',
+         '@INPUT0@',
+         '-o',
+         '@OUTPUT0@',
+     ]
+  )
+  xsk_bpf_obj_stripped = custom_target(
+    'xsk-bpf-program-stripped',
+    input: xsk_bpf_obj[0],
+    output: 'xsk-bpf-program-source-stripped.o',
+    command: [
+      strip,
+      '--strip-debug',
+      '-o',
+      '@OUTPUT0@',
+      '@INPUT0@',
+    ]
+  )
+  xsk_bpf_includes = custom_target(
+    'xsk-bpf-program-includes',
+    input: xsk_bpf_obj_stripped[0],
+    output: 'xsk-bpf-program.h',
+    command: [
+      xxd,
+      '-i',
+      '@INPUT0@',
+      '@OUTPUT0@',
+    ]
+  )
+  common_sources += xsk_bpf_includes[0]
 endif
 
 libdnsdist_common = declare_dependency(
@@ -879,6 +933,13 @@ if dep_systemd_prog.found()
   systemd_service_conf.set(
     'RestrictAddressFamilies',
     have_systemd_restrict_address_families ? 'RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX AF_XDP' : '',
+  )
+
+  # we only need this capability for eBPF or XSK support
+  # (see #14279 for why CAP_BPF is not enough on some kernels at this point)
+  systemd_service_conf.set(
+    'CAP_FOR_EBPF_XSK',
+    have_ebpf or have_xsk ? 'CAP_BPF CAP_NET_ADMIN' : '',
   )
 
   dnsdist_service_conf_general = configuration_data()
