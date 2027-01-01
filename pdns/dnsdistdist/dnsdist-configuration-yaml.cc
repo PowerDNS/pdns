@@ -1214,6 +1214,17 @@ static void handleCarbonConfiguration([[maybe_unused]] const ::rust::Vec<dnsdist
 #endif /* DISABLE_CARBON */
 }
 
+static void loadPlugins(const dnsdist::rust::settings::PluginsConfiguration& pluginsConfig)
+{
+  for (const auto& plugin : pluginsConfig.load) {
+    auto error = dnsdist::plugins::loadPlugin(std::string(plugin.path), std::string(plugin.name));
+    if (error.has_value()) {
+      SLOG(infolog("Error loading %s plugin: %s", plugin.name, error.value()),
+           dnsdist::logging::getTopLogger("plugins")->error(Logr::Error, error.value(), "Error loading plugin", "pluginName", Logging::Loggable(plugin.name)));
+    }
+  }
+}
+
 #endif /* defined(HAVE_YAML_CONFIGURATION) */
 
 bool loadConfigurationFromFile(const std::string& fileName, [[maybe_unused]] bool isClient, [[maybe_unused]] bool configCheck)
@@ -1393,6 +1404,8 @@ bool loadConfigurationFromFile(const std::string& fileName, [[maybe_unused]] boo
     }
 
     loadRulesConfiguration(globalConfig);
+
+    loadPlugins(globalConfig.plugins);
 
     return true;
   }

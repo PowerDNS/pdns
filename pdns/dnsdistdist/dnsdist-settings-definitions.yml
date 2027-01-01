@@ -85,6 +85,11 @@ global:
       type: "Vec<PacketCacheConfiguration>"
       default: true
       description: "Packet-cache definitions"
+    - name: "plugins"
+      type: "PluginsConfiguration"
+      default: true
+      description: "Plugins related settings"
+      version_added: "2.2.0"
     - name: "pools"
       type: "Vec<PoolConfiguration>"
       default: true
@@ -2326,6 +2331,24 @@ query_count:
       type: "String"
       default: ""
       description: "The path to a file containing the code of a Lua function to filter which query should be accounted for, and how"
+
+plugin:
+  description: "Plugin description"
+  parameters:
+    - name: "name"
+      type: "String"
+      description: "The name of the plugin."
+    - name: "path"
+      type: "String"
+      description: "The path of the directory where the plugin shared library lives."
+
+plugins:
+  description: "Plugins-related settings"
+  parameters:
+    - name: "load"
+      type: "Vec<PluginConfiguration>"
+      default: true
+      description: "List of plugins to load."
 
 pool:
   description: "Settings for a pool of servers"

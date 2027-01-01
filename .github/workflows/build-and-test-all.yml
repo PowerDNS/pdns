@@ -335,7 +335,11 @@ jobs:
         run: |
           mkdir -p /opt/dnsdist/bin
           for i in $(find . -maxdepth 1 -type f -executable); do cp ${i} /opt/dnsdist/bin/; done
-      - name: Store the binaries
+      - name: Copy plugins as well
+        run: |
+          mkdir -p /opt/dnsdist/bin/plugins
+          for i in $(find . -maxdepth 2 -type f -iname '*.so'); do cp ${i} /opt/dnsdist/bin/plugins/; done
+      - name: Store the binaries and plugins
         uses: actions/upload-artifact@v7 # this takes 30 seconds, maybe we want to tar
         with:
           name: dnsdist-${{ matrix.features }}-${{ matrix.sanitizers }}-meson${{ matrix.architecture_suffix }}-${{ env.normalized-branch-name }}

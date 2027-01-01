@@ -81,6 +81,7 @@ fn get_global_configuration_from_serde(
         metrics: serde.metrics,
         netmask_groups: serde.netmask_groups,
         packet_caches: serde.packet_caches,
+        plugins: serde.plugins,
         pools: serde.pools,
         proxy_protocol: serde.proxy_protocol,
         query_count: serde.query_count,
