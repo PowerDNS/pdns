@@ -31,6 +31,7 @@ class TLSConfig
 public:
   std::vector<TLSCertKeyPair> d_certKeyPairs;
   std::vector<std::string> d_ocspFiles;
+  std::vector<std::string> d_echConfigurationFiles;
 
   std::string d_ciphers;
   std::string d_ciphers13;

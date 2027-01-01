@@ -25,6 +25,17 @@ if dep_libssl.found()
     has = cxx.has_function(func, dependencies: dep_libssl)
     conf.set('HAVE_' + func.to_upper(), has, description: 'Have OpenSSL libssl ' + func)
   endforeach
+
+  has = cxx.has_header_symbol(
+    'openssl/ech.h',
+    'SSL_CTX_set1_echstore',
+    dependencies: dep_libssl,
+  )
+  conf.set(
+    'HAVE_SSL_CTX_SET1_ECHSTORE',
+    has,
+    description: 'Have OpenSSL libssl SSL_CTX_set1_echstore',
+  )
 endif
 
 conf.set('HAVE_LIBSSL', dep_libssl.found(), description: 'OpenSSL libssl')

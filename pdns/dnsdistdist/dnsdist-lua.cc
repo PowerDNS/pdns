@@ -274,6 +274,13 @@ static void parseTLSConfig(TLSConfig& config, const std::string& context, std::o
   getOptionalValue<bool>(vars, "tlsAsyncMode", config.d_asyncMode);
   getOptionalValue<bool>(vars, "ktls", config.d_ktls);
   getOptionalValue<bool>(vars, "readAhead", config.d_readAhead);
+
+  LuaArray<std::string> echConfigFiles;
+  if (getOptionalValue<decltype(echConfigFiles)>(vars, "echConfigurationFiles", echConfigFiles) > 0) {
+    for (auto& file : echConfigFiles) {
+      config.d_echConfigurationFiles.emplace_back(std::move(file.second));
+    }
+  }
 }
 
 #endif // defined(HAVE_DNS_OVER_TLS) || defined(HAVE_DNS_OVER_HTTPS)
