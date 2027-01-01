@@ -174,7 +174,14 @@ void AuthZoneCache::replace(const vector<std::tuple<ZoneName, domainid_t>>& zone
   {
     // process zone updates done while data collection for replace() was already in progress.
     auto pending = d_pending.lock();
-    assert(pending->d_replacePending); // make sure we never forget to call setReplacePending()
+    // There should be a setReplacePending() call prior to every replace()
+    // call.
+    if (pending->d_replacePending == 0) {
+      SLOG(g_log << Logger::Error << "Logic error in zone cache replace() usage. The zone cache might be out-of-date, use of 'pdns_control purge' might be necessary." << endl,
+           d_log->info(Logr::Error, "Logic error in zone cache replace() usage. The zone cache might be out-of-date, use of 'pdns_control purge' might be necessary."));
+      // Continue anyway, but make sure we won't underflow.
+      ++(pending->d_replacePending);
+    }
     for (const auto& [zone, id, insert] : pending->d_pendingUpdates) {
       CacheValue val;
       val.zoneId = id;
@@ -202,7 +209,7 @@ void AuthZoneCache::replace(const vector<std::tuple<ZoneName, domainid_t>>& zone
     }
 
     pending->d_pendingUpdates.clear();
-    pending->d_replacePending = false;
+    --(pending->d_replacePending);
 
     d_statnumentries->store(count);
   }
@@ -227,7 +234,7 @@ void AuthZoneCache::add(const ZoneName& zone, const domainid_t zoneId)
 
   {
     auto pending = d_pending.lock();
-    if (pending->d_replacePending) {
+    if (pending->d_replacePending != 0) {
       pending->d_pendingUpdates.emplace_back(zone, zoneId, true);
     }
   }
@@ -257,7 +264,7 @@ void AuthZoneCache::remove(const ZoneName& zone)
 
   {
     auto pending = d_pending.lock();
-    if (pending->d_replacePending) {
+    if (pending->d_replacePending != 0) {
       pending->d_pendingUpdates.emplace_back(zone, UnknownDomainID, false);
     }
   }
@@ -279,8 +286,10 @@ void AuthZoneCache::setReplacePending()
 
   {
     auto pending = d_pending.lock();
-    pending->d_replacePending = true;
-    pending->d_pendingUpdates.clear();
+    // We used to clear d_pendingUpdates here, but at best this should only
+    // be done if d_replacePending was zero, and then the subsequent call to
+    // replace() will clear it anyway.
+    ++(pending->d_replacePending);
   }
 }
 
