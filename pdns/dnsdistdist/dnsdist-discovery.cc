@@ -391,8 +391,10 @@ static bool checkBackendUsability(const Logr::Logger& logger, std::shared_ptr<Do
       sock.bind(ds->d_config.sourceAddr);
     }
 
-    auto handler = std::make_unique<TCPIOHandler>(ds->d_config.d_tlsSubjectName, ds->d_config.d_tlsSubjectIsAddr, sock.releaseHandle(), timeval{ds->d_config.checkTimeout, 0}, ds->d_tlsCtx);
-    handler->connect(ds->d_config.tcpFastOpen, ds->d_config.remote, timeval{ds->d_config.checkTimeout, 0});
+    const auto timeoutMS = ds->d_config.checkTimeout.load();
+    const timeval timeout{static_cast<decltype(timeval::tv_sec)>(timeoutMS / 1000), static_cast<decltype(timeval::tv_usec)>((timeoutMS % 1000) * 1000)};
+    auto handler = std::make_unique<TCPIOHandler>(ds->d_config.d_tlsSubjectName, ds->d_config.d_tlsSubjectIsAddr, sock.releaseHandle(), timeout, ds->d_tlsCtx);
+    handler->connect(ds->d_config.tcpFastOpen, ds->d_config.remote, timeout);
     return true;
   }
   catch (const std::exception& e) {
