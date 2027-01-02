@@ -315,10 +315,8 @@ dep_no_config_in_source = declare_dependency(
 html_sources = [
   src_dir / 'html/index.html',
   src_dir / 'html/local.js',
-  src_dir / 'html/js/moment.min.js',
   src_dir / 'html/js/rickshaw.min.js',
   src_dir / 'html/js/d3.min.js',
-  src_dir / 'html/js/moment.min.js',
   src_dir / 'html/lines.css',
   src_dir / 'html/legend.css',
   src_dir / 'html/detail.css',
