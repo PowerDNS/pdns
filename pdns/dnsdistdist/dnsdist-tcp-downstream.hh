@@ -287,7 +287,8 @@ private:
   enum class FailureReason : uint8_t
   { /* too many attempts */ gaveUp,
     timeout,
-    unexpectedQueryID };
+    unexpectedQueryID,
+    parseError };
 
   static void handleIO(std::shared_ptr<TCPConnectionToBackend>& conn, const struct timeval& now);
   static void handleIOCallback(int fd, FDMultiplexer::funcparam_t& param);
