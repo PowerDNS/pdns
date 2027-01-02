@@ -54,7 +54,10 @@ DNSProxy::DNSProxy(Logr::log_t slog, const string& remote, const string& udpPort
 
   vector<string> addresses;
   stringtok(addresses, remote, " ,\t");
-  d_remote = ComboAddress(addresses[0], 53);
+  if (addresses.empty()) {
+    throw PDNSException("DNS Proxy remote address cannot be empty");
+  }
+  d_remote = ComboAddress(addresses.at(0), 53);
 
   vector<string> parts;
   stringtok(parts, udpPortRange, " ");
