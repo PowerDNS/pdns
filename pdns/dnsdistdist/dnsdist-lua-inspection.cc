@@ -1178,23 +1178,21 @@ void setupLuaInspection(LuaContext& luaCtx)
                          DynBlockRulesGroup::DynBlockRule rule;
                          parseDynamicActionOptionalParameters("addDynBlockSMT", rule, action, optionalParameters);
 
-                         bool needUpdate = false;
-                         auto smtBlocks = dnsdist::DynamicBlocks::getSuffixDynamicRulesCopy();
-                         for (const auto& capair : names) {
-                           DNSName domain(capair.second);
-                           domain.makeUsLowerCase();
-                           timespec until{now};
-                           until.tv_sec += actualSeconds;
-                           DynBlock dblock{msg, until, domain, action ? *action : DNSAction::Action::None};
-                           dblock.tagSettings = rule.d_tagSettings;
-                           if (dnsdist::DynamicBlocks::addOrRefreshBlockSMT(smtBlocks, now, std::move(dblock), false)) {
-                             needUpdate = true;
+                         dnsdist::DynamicBlocks::modifySuffixDynamicRules([&](SuffixDynamicRules& smtBlocks) {
+                           bool needUpdate = false;
+                           for (const auto& capair : names) {
+                             DNSName domain(capair.second);
+                             domain.makeUsLowerCase();
+                             timespec until{now};
+                             until.tv_sec += actualSeconds;
+                             DynBlock dblock{msg, until, domain, action ? *action : DNSAction::Action::None};
+                             dblock.tagSettings = rule.d_tagSettings;
+                             if (dnsdist::DynamicBlocks::addOrRefreshBlockSMT(smtBlocks, now, std::move(dblock), false)) {
+                               needUpdate = true;
+                             }
                            }
-                         }
-
-                         if (needUpdate) {
-                           dnsdist::DynamicBlocks::setSuffixDynamicRules(std::move(smtBlocks));
-                         }
+                           return needUpdate;
+                         });
                        });
 
   luaCtx.writeFunction("addDynamicBlock",
@@ -1229,10 +1227,7 @@ void setupLuaInspection(LuaContext& luaCtx)
                          DynBlock dblock{msg, until, DNSName(), action ? *action : DNSAction::Action::None};
                          dblock.tagSettings = rule.d_tagSettings;
 
-                         auto dynamicRules = dnsdist::DynamicBlocks::getClientAddressDynamicRulesCopy();
-                         if (dnsdist::DynamicBlocks::addOrRefreshBlock(dynamicRules, now, target, std::move(dblock), false)) {
-                           dnsdist::DynamicBlocks::setClientAddressDynamicRules(std::move(dynamicRules));
-                         }
+                         dnsdist::DynamicBlocks::addOrRefreshBlock(now, target, std::move(dblock), false);
                        });
 #endif /* DISABLE_DYNBLOCKS */
 }

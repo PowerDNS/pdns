@@ -2397,7 +2397,6 @@ bool dnsdist_ffi_dynamic_blocks_add(const char* address, const char* message, ui
     until.tv_sec += duration;
     DynBlock dblock{message, until, DNSName(), static_cast<DNSAction::Action>(action)};
 
-    auto dynamicRules = dnsdist::DynamicBlocks::getClientAddressDynamicRulesCopy();
     if (dblock.action == DNSAction::Action::SetTag && tagKey != nullptr) {
       dblock.tagSettings = std::make_shared<DynBlock::TagSettings>();
       dblock.tagSettings->d_name = tagKey;
@@ -2405,8 +2404,7 @@ bool dnsdist_ffi_dynamic_blocks_add(const char* address, const char* message, ui
         dblock.tagSettings->d_value = tagValue;
       }
     }
-    if (dnsdist::DynamicBlocks::addOrRefreshBlock(dynamicRules, now, target, std::move(dblock), false)) {
-      dnsdist::DynamicBlocks::setClientAddressDynamicRules(std::move(dynamicRules));
+    if (dnsdist::DynamicBlocks::addOrRefreshBlock(now, target, std::move(dblock), false)) {
       return true;
     }
   }
@@ -2440,7 +2438,6 @@ bool dnsdist_ffi_dynamic_blocks_smt_add(const char* suffix, const char* message,
     timespec until{now};
     until.tv_sec += duration;
     DynBlock dblock{message, until, domain, static_cast<DNSAction::Action>(action)};
-    auto smtBlocks = dnsdist::DynamicBlocks::getSuffixDynamicRulesCopy();
     if (dblock.action == DNSAction::Action::SetTag && tagKey != nullptr) {
       dblock.tagSettings = std::make_shared<DynBlock::TagSettings>();
       dblock.tagSettings->d_name = tagKey;
@@ -2448,8 +2445,7 @@ bool dnsdist_ffi_dynamic_blocks_smt_add(const char* suffix, const char* message,
         dblock.tagSettings->d_value = tagValue;
       }
     }
-    if (dnsdist::DynamicBlocks::addOrRefreshBlockSMT(smtBlocks, now, std::move(dblock), false)) {
-      dnsdist::DynamicBlocks::setSuffixDynamicRules(std::move(smtBlocks));
+    if (dnsdist::DynamicBlocks::addOrRefreshBlockSMT(now, std::move(dblock), false)) {
       return true;
     }
   }

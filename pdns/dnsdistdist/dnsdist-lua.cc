@@ -1544,41 +1544,44 @@ static void setupLuaConfig(LuaContext& luaCtx, bool client, bool configCheck)
                            return;
                          }
                          setLuaSideEffect();
-                         auto dynamicRules = dnsdist::DynamicBlocks::getClientAddressDynamicRulesCopy();
 
                          timespec now{};
                          gettime(&now);
                          timespec until{now};
                          int actualSeconds = seconds ? *seconds : 10;
                          until.tv_sec += actualSeconds;
-                         for (const auto& capair : addrs) {
-                           unsigned int count = 0;
-                           /* this legacy interface does not support ranges or ports, use DynBlockRulesGroup instead */
-                           AddressAndPortRange requestor(capair.first, capair.first.isIPv4() ? 32 : 128, 0);
-                           auto* got = dynamicRules.lookup(requestor);
-                           bool expired = false;
-                           if (got != nullptr) {
-                             if (until < got->second.until) {
-                               // had a longer policy
-                               continue;
+                         dnsdist::DynamicBlocks::modifyClientAddressDynamicRules([&](ClientAddressDynamicRules& dynamicRules) {
+                           bool updated = false;
+                           for (const auto& capair : addrs) {
+                             unsigned int count = 0;
+                             /* this legacy interface does not support ranges or ports, use DynBlockRulesGroup instead */
+                             AddressAndPortRange requestor(capair.first, capair.first.isIPv4() ? 32 : 128, 0);
+                             auto* got = dynamicRules.lookup(requestor);
+                             bool expired = false;
+                             if (got != nullptr) {
+                               if (until < got->second.until) {
+                                 // had a longer policy
+                                 continue;
+                               }
+                               if (now < got->second.until) {
+                                 // only inherit count on fresh query we are extending
+                                 count = got->second.blocks;
+                               }
+                               else {
+                                 expired = true;
+                               }
                              }
-                             if (now < got->second.until) {
-                               // only inherit count on fresh query we are extending
-                               count = got->second.blocks;
+                             DynBlock dblock{msg, until, DNSName(), (action ? *action : DNSAction::Action::None)};
+                             dblock.blocks = count;
+                             if (got == nullptr || expired) {
+                               SLOG(warnlog("Inserting dynamic block for %s for %d seconds: %s", capair.first.toString(), actualSeconds, msg),
+                                    getLogger("addDynBlock")->info(Logr::Warning, "Inserting dynamic block", "client.address", Logging::Loggable(capair.first), "duration", Logging::Loggable(actualSeconds), "reason", Logging::Loggable(msg)));
                              }
-                             else {
-                               expired = true;
-                             }
+                             dynamicRules.insert(requestor).second = std::move(dblock);
+                             updated = true;
                            }
-                           DynBlock dblock{msg, until, DNSName(), (action ? *action : DNSAction::Action::None)};
-                           dblock.blocks = count;
-                           if (got == nullptr || expired) {
-                             SLOG(warnlog("Inserting dynamic block for %s for %d seconds: %s", capair.first.toString(), actualSeconds, msg),
-                                  getLogger("addDynBlock")->info(Logr::Warning, "Inserting dynamic block", "client.address", Logging::Loggable(capair.first), "duration", Logging::Loggable(actualSeconds), "reason", Logging::Loggable(msg)));
-                           }
-                           dynamicRules.insert(requestor).second = std::move(dblock);
-                         }
-                         dnsdist::DynamicBlocks::setClientAddressDynamicRules(std::move(dynamicRules));
+                           return updated;
+                         });
                        });
 
   luaCtx.writeFunction("setDynBlocksAction", [](DNSAction::Action action) {

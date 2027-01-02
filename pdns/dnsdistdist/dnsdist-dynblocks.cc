@@ -19,6 +19,8 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
  */
+#include <mutex>
+
 #include "dnsdist.hh"
 #include "dnsdist-dynblocks.hh"
 #include "dnsdist-ebpf.hh"
@@ -28,6 +30,83 @@
 #ifndef DISABLE_DYNBLOCKS
 static GlobalStateHolder<ClientAddressDynamicRules> s_dynblockNMG;
 static GlobalStateHolder<SuffixDynamicRules> s_dynblockSMT;
+static std::mutex s_dynblocksMutex;
+static thread_local std::vector<ComboAddress>* t_newlyBlockedAddresses{nullptr};
+
+class NewlyBlockedAddressesScope
+{
+public:
+  explicit NewlyBlockedAddressesScope(std::vector<ComboAddress>* addresses) :
+    d_previous(t_newlyBlockedAddresses)
+  {
+    t_newlyBlockedAddresses = addresses;
+  }
+
+  NewlyBlockedAddressesScope(const NewlyBlockedAddressesScope&) = delete;
+  NewlyBlockedAddressesScope(NewlyBlockedAddressesScope&&) = delete;
+  NewlyBlockedAddressesScope& operator=(const NewlyBlockedAddressesScope&) = delete;
+  NewlyBlockedAddressesScope& operator=(NewlyBlockedAddressesScope&&) = delete;
+
+  ~NewlyBlockedAddressesScope()
+  {
+    t_newlyBlockedAddresses = d_previous;
+  }
+
+private:
+  std::vector<ComboAddress>* d_previous{nullptr};
+};
+
+static void rollbackNewBPFBlocks(const std::vector<ComboAddress>& addresses)
+{
+  if (!g_defaultBPFFilter) {
+    return;
+  }
+
+  for (const auto& address : addresses) {
+    try {
+      g_defaultBPFFilter->unblock(address);
+    }
+    catch (const std::exception& e) {
+      VERBOSESLOG(infolog("Error while removing eBPF dynamic block for %s: %s", address.toString(), e.what()),
+                  dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Info, e.what(), "Error while removing eBPF dynamic block", "dynamic_rule.key", Logging::Loggable(address)));
+    }
+  }
+}
+
+class BPFBlockRollbackGuard
+{
+public:
+  explicit BPFBlockRollbackGuard(std::vector<ComboAddress>& addresses) :
+    d_addresses(addresses)
+  {
+  }
+
+  BPFBlockRollbackGuard(const BPFBlockRollbackGuard&) = delete;
+  BPFBlockRollbackGuard(BPFBlockRollbackGuard&&) = delete;
+  BPFBlockRollbackGuard& operator=(const BPFBlockRollbackGuard&) = delete;
+  BPFBlockRollbackGuard& operator=(BPFBlockRollbackGuard&&) = delete;
+
+  ~BPFBlockRollbackGuard()
+  {
+    if (!d_committed) {
+      rollbackNewBPFBlocks(d_addresses);
+    }
+  }
+
+  void commit()
+  {
+    d_committed = true;
+  }
+
+private:
+  std::vector<ComboAddress>& d_addresses;
+  bool d_committed{false};
+};
+
+namespace dnsdist::DynamicBlocks
+{
+static bool addOrRefreshBlockInternal(ClientAddressDynamicRules& blocks, const timespec& now, const AddressAndPortRange& requestor, DynBlock&& dblock, bool beQuiet, std::vector<ComboAddress>* newlyBlocked);
+}
 
 void DynBlockRulesGroup::apply(const timespec& now)
 {
@@ -50,105 +129,112 @@ void DynBlockRulesGroup::apply(const timespec& now)
     return;
   }
 
-  std::optional<ClientAddressDynamicRules> blocks;
-  bool updated = false;
+  BlockUpdateContext context;
+  std::vector<DynamicBlockHookEvent> hookEvents;
+  {
+    std::unique_lock<std::mutex> lock(s_dynblocksMutex);
+    BPFBlockRollbackGuard rollbackGuard(context.newlyBlockedAddresses);
 
-  for (const auto& entry : counts) {
-    const auto& requestor = entry.first;
-    const auto& counters = entry.second;
+    for (const auto& entry : counts) {
+      const auto& requestor = entry.first;
+      const auto& counters = entry.second;
 
-    if (d_queryRateRule.warningRateExceeded(g_rings.adjustForSamplingRate(counters.queries), now)) {
-      handleWarning(blocks, now, requestor, d_queryRateRule, updated);
-    }
+      if (d_queryRateRule.warningRateExceeded(g_rings.adjustForSamplingRate(counters.queries), now)) {
+        handleWarning(context, now, requestor, d_queryRateRule);
+      }
 
-    if (d_queryRateRule.rateExceeded(g_rings.adjustForSamplingRate(counters.queries), now)) {
-      addBlock(blocks, now, requestor, d_queryRateRule, updated);
-      continue;
-    }
+      if (d_queryRateRule.rateExceeded(g_rings.adjustForSamplingRate(counters.queries), now)) {
+        addBlock(context, now, requestor, d_queryRateRule);
+        continue;
+      }
 
-    if (d_respRateRule.warningRateExceeded(g_rings.adjustForSamplingRate(counters.respBytes), now)) {
-      handleWarning(blocks, now, requestor, d_respRateRule, updated);
-    }
+      if (d_respRateRule.warningRateExceeded(g_rings.adjustForSamplingRate(counters.respBytes), now)) {
+        handleWarning(context, now, requestor, d_respRateRule);
+      }
 
-    if (d_respRateRule.rateExceeded(g_rings.adjustForSamplingRate(counters.respBytes), now)) {
-      addBlock(blocks, now, requestor, d_respRateRule, updated);
-      continue;
-    }
+      if (d_respRateRule.rateExceeded(g_rings.adjustForSamplingRate(counters.respBytes), now)) {
+        addBlock(context, now, requestor, d_respRateRule);
+        continue;
+      }
 
-    if (d_respCacheMissRatioRule.warningRatioExceeded(counters.responses, counters.cacheMisses)) {
-      handleWarning(blocks, now, requestor, d_respCacheMissRatioRule, updated);
-      continue;
-    }
+      if (d_respCacheMissRatioRule.warningRatioExceeded(counters.responses, counters.cacheMisses)) {
+        handleWarning(context, now, requestor, d_respCacheMissRatioRule);
+        continue;
+      }
 
-    if (d_respCacheMissRatioRule.ratioExceeded(counters.responses, counters.cacheMisses)) {
-      addBlock(blocks, now, requestor, d_respCacheMissRatioRule, updated);
-      continue;
-    }
+      if (d_respCacheMissRatioRule.ratioExceeded(counters.responses, counters.cacheMisses)) {
+        addBlock(context, now, requestor, d_respCacheMissRatioRule);
+        continue;
+      }
 
-    for (const auto& pair : d_qtypeRules) {
-      const auto qtype = pair.first;
+      for (const auto& pair : d_qtypeRules) {
+        const auto qtype = pair.first;
 
-      const auto& typeIt = counters.d_qtypeCounts.find(qtype);
-      if (typeIt != counters.d_qtypeCounts.cend()) {
+        const auto& typeIt = counters.d_qtypeCounts.find(qtype);
+        if (typeIt != counters.d_qtypeCounts.cend()) {
 
-        if (pair.second.warningRateExceeded(g_rings.adjustForSamplingRate(typeIt->second), now)) {
-          handleWarning(blocks, now, requestor, pair.second, updated);
+          if (pair.second.warningRateExceeded(g_rings.adjustForSamplingRate(typeIt->second), now)) {
+            handleWarning(context, now, requestor, pair.second);
+          }
+
+          if (pair.second.rateExceeded(g_rings.adjustForSamplingRate(typeIt->second), now)) {
+            addBlock(context, now, requestor, pair.second);
+            break;
+          }
         }
+      }
 
-        if (pair.second.rateExceeded(g_rings.adjustForSamplingRate(typeIt->second), now)) {
-          addBlock(blocks, now, requestor, pair.second, updated);
-          break;
+      for (const auto& pair : d_rcodeRules) {
+        const auto rcode = pair.first;
+
+        const auto& rcodeIt = counters.d_rcodeCounts.find(rcode);
+        if (rcodeIt != counters.d_rcodeCounts.cend()) {
+          if (pair.second.warningRateExceeded(g_rings.adjustForSamplingRate(rcodeIt->second), now)) {
+            handleWarning(context, now, requestor, pair.second);
+          }
+
+          if (pair.second.rateExceeded(g_rings.adjustForSamplingRate(rcodeIt->second), now)) {
+            addBlock(context, now, requestor, pair.second);
+            break;
+          }
         }
+      }
+
+      for (const auto& pair : d_rcodeRatioRules) {
+        const auto rcode = pair.first;
+
+        const auto& rcodeIt = counters.d_rcodeCounts.find(rcode);
+        if (rcodeIt != counters.d_rcodeCounts.cend()) {
+          if (pair.second.warningRatioExceeded(counters.responses, rcodeIt->second)) {
+            handleWarning(context, now, requestor, pair.second);
+          }
+
+          if (pair.second.ratioExceeded(counters.responses, rcodeIt->second)) {
+            addBlock(context, now, requestor, pair.second);
+            break;
+          }
+        }
+      }
+
+      if (d_allowedRCodesRatioRule.warningRatioExceeded(counters.responses, counters.notAllowedRCodes)) {
+        handleWarning(context, now, requestor, d_allowedRCodesRatioRule);
+        continue;
+      }
+
+      if (d_allowedRCodesRatioRule.ratioExceeded(counters.responses, counters.notAllowedRCodes)) {
+        addBlock(context, now, requestor, d_allowedRCodesRatioRule);
+        continue;
       }
     }
 
-    for (const auto& pair : d_rcodeRules) {
-      const auto rcode = pair.first;
-
-      const auto& rcodeIt = counters.d_rcodeCounts.find(rcode);
-      if (rcodeIt != counters.d_rcodeCounts.cend()) {
-        if (pair.second.warningRateExceeded(g_rings.adjustForSamplingRate(rcodeIt->second), now)) {
-          handleWarning(blocks, now, requestor, pair.second, updated);
-        }
-
-        if (pair.second.rateExceeded(g_rings.adjustForSamplingRate(rcodeIt->second), now)) {
-          addBlock(blocks, now, requestor, pair.second, updated);
-          break;
-        }
-      }
+    if (context.updated && context.blocks) {
+      s_dynblockNMG.setState(std::move(*context.blocks));
     }
-
-    for (const auto& pair : d_rcodeRatioRules) {
-      const auto rcode = pair.first;
-
-      const auto& rcodeIt = counters.d_rcodeCounts.find(rcode);
-      if (rcodeIt != counters.d_rcodeCounts.cend()) {
-        if (pair.second.warningRatioExceeded(counters.responses, rcodeIt->second)) {
-          handleWarning(blocks, now, requestor, pair.second, updated);
-        }
-
-        if (pair.second.ratioExceeded(counters.responses, rcodeIt->second)) {
-          addBlock(blocks, now, requestor, pair.second, updated);
-          break;
-        }
-      }
-    }
-
-    if (d_allowedRCodesRatioRule.warningRatioExceeded(counters.responses, counters.notAllowedRCodes)) {
-      handleWarning(blocks, now, requestor, d_allowedRCodesRatioRule, updated);
-      continue;
-    }
-
-    if (d_allowedRCodesRatioRule.ratioExceeded(counters.responses, counters.notAllowedRCodes)) {
-      addBlock(blocks, now, requestor, d_allowedRCodesRatioRule, updated);
-      continue;
-    }
+    rollbackGuard.commit();
+    hookEvents = std::move(context.hookEvents);
   }
 
-  if (updated && blocks) {
-    s_dynblockNMG.setState(std::move(*blocks));
-  }
-
+  notifyNewBlockHooks(hookEvents);
   applySMT(now, statNodeRoot);
 }
 
@@ -193,26 +279,31 @@ void DynBlockRulesGroup::applySMT(const struct timespec& now, StatNode& statNode
                      node);
 
   if (!namesToBlock.empty()) {
-    updated = false;
-    auto smtBlocks = dnsdist::DynamicBlocks::getSuffixDynamicRulesCopy();
-    for (auto& [name, parameters] : namesToBlock) {
-      if (parameters.d_reason || parameters.d_action) {
-        DynBlockRule rule(d_suffixMatchRule);
-        if (parameters.d_reason) {
-          rule.d_blockReason = std::move(*parameters.d_reason);
+    std::vector<DynamicBlockHookEvent> hookEvents;
+    {
+      std::unique_lock<std::mutex> lock(s_dynblocksMutex);
+      updated = false;
+      auto smtBlocks = dnsdist::DynamicBlocks::getSuffixDynamicRulesCopy();
+      for (auto& [name, parameters] : namesToBlock) {
+        if (parameters.d_reason || parameters.d_action) {
+          DynBlockRule rule(d_suffixMatchRule);
+          if (parameters.d_reason) {
+            rule.d_blockReason = std::move(*parameters.d_reason);
+          }
+          if (parameters.d_action) {
+            rule.d_action = *parameters.d_action;
+          }
+          addOrRefreshBlockSMT(smtBlocks, now, name, rule, hookEvents, updated);
         }
-        if (parameters.d_action) {
-          rule.d_action = *parameters.d_action;
+        else {
+          addOrRefreshBlockSMT(smtBlocks, now, name, d_suffixMatchRule, hookEvents, updated);
         }
-        addOrRefreshBlockSMT(smtBlocks, now, name, rule, updated);
       }
-      else {
-        addOrRefreshBlockSMT(smtBlocks, now, name, d_suffixMatchRule, updated);
+      if (updated) {
+        s_dynblockSMT.setState(std::move(smtBlocks));
       }
     }
-    if (updated) {
-      s_dynblockSMT.setState(std::move(smtBlocks));
-    }
+    notifyNewBlockHooks(hookEvents);
   }
 }
 
@@ -251,7 +342,7 @@ static DNSAction::Action getActualAction(const DynBlock& block)
 
 namespace dnsdist::DynamicBlocks
 {
-bool addOrRefreshBlock(ClientAddressDynamicRules& blocks, const timespec& now, const AddressAndPortRange& requestor, DynBlock&& dblock, bool beQuiet)
+static bool addOrRefreshBlockInternal(ClientAddressDynamicRules& blocks, const timespec& now, const AddressAndPortRange& requestor, DynBlock&& dblock, bool beQuiet, std::vector<ComboAddress>* newlyBlocked)
 {
   uint32_t count = 0;
   bool expired = false;
@@ -290,13 +381,16 @@ bool addOrRefreshBlock(ClientAddressDynamicRules& blocks, const timespec& now, c
 
   if (got == nullptr || expired || wasWarning) {
     const auto actualAction = getActualAction(dblock);
-    if (g_defaultBPFFilter && ((requestor.isIPv4() && requestor.getBits() == 32) || (requestor.isIPv6() && requestor.getBits() == 128)) && (actualAction == DNSAction::Action::Drop || actualAction == DNSAction::Action::Truncate)) {
+    if (g_defaultBPFFilter && !bpf && ((requestor.isIPv4() && requestor.getBits() == 32) || (requestor.isIPv6() && requestor.getBits() == 128)) && (actualAction == DNSAction::Action::Drop || actualAction == DNSAction::Action::Truncate)) {
       try {
         BPFFilter::MatchAction bpfAction = actualAction == DNSAction::Action::Drop ? BPFFilter::MatchAction::Drop : BPFFilter::MatchAction::Truncate;
         if (g_defaultBPFFilter->supportsMatchAction(bpfAction)) {
           /* the current BPF filter implementation only supports full addresses (/32 or /128) and no port */
           g_defaultBPFFilter->block(requestor.getNetwork(), bpfAction);
           bpf = true;
+          if (newlyBlocked != nullptr) {
+            newlyBlocked->push_back(requestor.getNetwork());
+          }
         }
       }
       catch (const std::exception& e) {
@@ -316,6 +410,26 @@ bool addOrRefreshBlock(ClientAddressDynamicRules& blocks, const timespec& now, c
   blocks.insert(requestor).second = std::move(dblock);
 
   return true;
+}
+
+bool addOrRefreshBlock(ClientAddressDynamicRules& blocks, const timespec& now, const AddressAndPortRange& requestor, DynBlock&& dblock, bool beQuiet)
+{
+  return addOrRefreshBlockInternal(blocks, now, requestor, std::move(dblock), beQuiet, t_newlyBlockedAddresses);
+}
+
+bool addOrRefreshBlock(const timespec& now, const AddressAndPortRange& requestor, DynBlock&& dblock, bool beQuiet)
+{
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
+  auto blocks = getClientAddressDynamicRulesCopy();
+  std::vector<ComboAddress> newlyBlocked;
+  BPFBlockRollbackGuard rollbackGuard(newlyBlocked);
+
+  const bool updated = addOrRefreshBlockInternal(blocks, now, requestor, std::move(dblock), beQuiet, &newlyBlocked);
+  if (updated) {
+    s_dynblockNMG.setState(std::move(blocks));
+    rollbackGuard.commit();
+  }
+  return updated;
 }
 
 bool addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const timespec& now, DynBlock&& dblock, bool beQuiet)
@@ -356,9 +470,20 @@ bool addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const timespec& now, DynBl
   blocks.add(domain, std::move(dblock));
   return true;
 }
+
+bool addOrRefreshBlockSMT(const timespec& now, DynBlock&& dblock, bool beQuiet)
+{
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
+  auto blocks = getSuffixDynamicRulesCopy();
+  const bool updated = addOrRefreshBlockSMT(blocks, now, std::move(dblock), beQuiet);
+  if (updated) {
+    s_dynblockSMT.setState(std::move(blocks));
+  }
+  return updated;
+}
 }
 
-void DynBlockRulesGroup::addOrRefreshBlock(std::optional<ClientAddressDynamicRules>& blocks, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule, bool& updated, bool warning)
+void DynBlockRulesGroup::addOrRefreshBlock(BlockUpdateContext& context, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule, bool warning)
 {
   /* network exclusions are address-based only (no port) */
   if (d_excludedSubnets.match(requestor.getNetwork())) {
@@ -373,23 +498,20 @@ void DynBlockRulesGroup::addOrRefreshBlock(std::optional<ClientAddressDynamicRul
   if (!warning && rule.d_action == DNSAction::Action::SetTag) {
     dblock.tagSettings = rule.d_tagSettings;
   }
-  if (!blocks) {
-    blocks = dnsdist::DynamicBlocks::getClientAddressDynamicRulesCopy();
+  if (!context.blocks) {
+    context.blocks = dnsdist::DynamicBlocks::getClientAddressDynamicRulesCopy();
   }
 
-  updated = dnsdist::DynamicBlocks::addOrRefreshBlock(*blocks, now, requestor, std::move(dblock), d_beQuiet);
-  if (updated && d_newBlockHook) {
-    try {
-      d_newBlockHook(dnsdist_ffi_dynamic_block_type_nmt, requestor.toString().c_str(), rule.d_blockReason.c_str(), static_cast<uint8_t>(rule.d_action), rule.d_blockDuration, warning);
-    }
-    catch (const std::exception& exp) {
-      SLOG(warnlog("Error calling the Lua hook after a dynamic block insertion: %s", exp.what()),
-           dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Warning, exp.what(), "Error calling the Lua hook after a dynamic rule insertion"));
+  const bool updated = dnsdist::DynamicBlocks::addOrRefreshBlockInternal(*context.blocks, now, requestor, std::move(dblock), d_beQuiet, &context.newlyBlockedAddresses);
+  if (updated) {
+    context.updated = true;
+    if (d_newBlockHook) {
+      context.hookEvents.push_back({dnsdist_ffi_dynamic_block_type_nmt, requestor.toString(), rule.d_blockReason, static_cast<uint8_t>(rule.d_action), rule.d_blockDuration, warning});
     }
   }
 }
 
-void DynBlockRulesGroup::addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const struct timespec& now, const DNSName& name, const DynBlockRule& rule, bool& updated)
+void DynBlockRulesGroup::addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const struct timespec& now, const DNSName& name, const DynBlockRule& rule, std::vector<DynamicBlockHookEvent>& hookEvents, bool& updated)
 {
   if (d_excludedDomains.check(name)) {
     /* do not add a block for excluded domains */
@@ -402,14 +524,28 @@ void DynBlockRulesGroup::addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const 
   if (rule.d_action == DNSAction::Action::SetTag) {
     dblock.tagSettings = rule.d_tagSettings;
   }
-  updated = dnsdist::DynamicBlocks::addOrRefreshBlockSMT(blocks, now, std::move(dblock), d_beQuiet);
-  if (updated && d_newBlockHook) {
+  const bool added = dnsdist::DynamicBlocks::addOrRefreshBlockSMT(blocks, now, std::move(dblock), d_beQuiet);
+  if (added) {
+    updated = true;
+    if (d_newBlockHook) {
+      hookEvents.push_back({dnsdist_ffi_dynamic_block_type_smt, name.toString(), rule.d_blockReason, static_cast<uint8_t>(rule.d_action), rule.d_blockDuration, false});
+    }
+  }
+}
+
+void DynBlockRulesGroup::notifyNewBlockHooks(const std::vector<DynamicBlockHookEvent>& events)
+{
+  if (!d_newBlockHook) {
+    return;
+  }
+
+  for (const auto& event : events) {
     try {
-      d_newBlockHook(dnsdist_ffi_dynamic_block_type_smt, name.toString().c_str(), rule.d_blockReason.c_str(), static_cast<uint8_t>(rule.d_action), rule.d_blockDuration, false);
+      d_newBlockHook(event.type, event.key.c_str(), event.reason.c_str(), event.action, event.duration, event.warning);
     }
     catch (const std::exception& exp) {
       SLOG(warnlog("Error calling the Lua hook after a dynamic block insertion: %s", exp.what()),
-           dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Warning, exp.what(), "Error calling the Lua hook after a suffix-based dynamic rule insertion"));
+           dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Warning, exp.what(), "Error calling the Lua hook after a dynamic rule insertion"));
     }
   }
 }
@@ -566,34 +702,45 @@ void DynBlockMaintenance::purgeExpired(const struct timespec& now)
   // eBPF blocks, as otherwise it does not get incremented for these
   // since the block happens in kernel space.
   uint64_t bpfBlocked = 0;
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
   {
-    auto blocks = s_dynblockNMG.getLocal();
+    auto updated = dnsdist::DynamicBlocks::getClientAddressDynamicRulesCopy();
     std::vector<AddressAndPortRange> toRemove;
-    for (const auto& entry : *blocks) {
-      if (!(now < entry.second.until)) {
-        toRemove.push_back(entry.first);
-        if (g_defaultBPFFilter && entry.second.bpf) {
-          const auto& network = entry.first.getNetwork();
-          try {
-            bpfBlocked += g_defaultBPFFilter->getHits(network);
-          }
-          catch (const std::exception& e) {
-            VERBOSESLOG(infolog("Error while getting block count before removing eBPF dynamic block for %s: %s", entry.first.toString(), e.what()),
-                        dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Info, e.what(), "Error while getting block count before removing eBPF dynamic block", "dynamic_rule.key", Logging::Loggable(entry.first)));
-          }
-
-          try {
-            g_defaultBPFFilter->unblock(network);
-          }
-          catch (const std::exception& e) {
-            VERBOSESLOG(infolog("Error while removing eBPF dynamic block for %s: %s", entry.first.toString(), e.what()),
-                        dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Info, e.what(), "Error while removing eBPF dynamic block", "dynamic_rule.key", Logging::Loggable(entry.first)));
-          }
+    for (const auto& entry : updated) {
+      if (now < entry.second.until) {
+        continue;
+      }
+      bool canRemove = true;
+      if (g_defaultBPFFilter && entry.second.bpf) {
+        const auto& network = entry.first.getNetwork();
+        uint64_t blockHits = 0;
+        bool gotHits = false;
+        try {
+          blockHits = g_defaultBPFFilter->getHits(network);
+          gotHits = true;
         }
+        catch (const std::exception& e) {
+          VERBOSESLOG(infolog("Error while getting block count before removing eBPF dynamic block for %s: %s", entry.first.toString(), e.what()),
+                      dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Info, e.what(), "Error while getting block count before removing eBPF dynamic block", "dynamic_rule.key", Logging::Loggable(entry.first)));
+        }
+
+        try {
+          g_defaultBPFFilter->unblock(network);
+        }
+        catch (const std::exception& e) {
+          VERBOSESLOG(infolog("Error while removing eBPF dynamic block for %s: %s", entry.first.toString(), e.what()),
+                      dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Info, e.what(), "Error while removing eBPF dynamic block", "dynamic_rule.key", Logging::Loggable(entry.first)));
+          canRemove = false;
+        }
+        if (canRemove && gotHits) {
+          bpfBlocked += blockHits;
+        }
+      }
+      if (canRemove) {
+        toRemove.push_back(entry.first);
       }
     }
     if (!toRemove.empty()) {
-      auto updated = dnsdist::DynamicBlocks::getClientAddressDynamicRulesCopy();
       for (const auto& entry : toRemove) {
         updated.erase(entry);
       }
@@ -603,15 +750,14 @@ void DynBlockMaintenance::purgeExpired(const struct timespec& now)
   }
 
   {
+    auto updated = dnsdist::DynamicBlocks::getSuffixDynamicRulesCopy();
     std::vector<DNSName> toRemove;
-    auto blocks = s_dynblockSMT.getLocal();
-    blocks->visit([&toRemove, now](const SuffixDynamicRules& node) {
+    updated.visit([&toRemove, now](const SuffixDynamicRules& node) {
       if (!(now < node.d_value.until)) {
         toRemove.push_back(node.d_value.domain);
       }
     });
     if (!toRemove.empty()) {
-      auto updated = dnsdist::DynamicBlocks::getSuffixDynamicRulesCopy();
       for (const auto& entry : toRemove) {
         updated.remove(entry);
       }
@@ -1129,24 +1275,64 @@ SuffixDynamicRules getSuffixDynamicRulesCopy()
 
 void setClientAddressDynamicRules(ClientAddressDynamicRules&& rules)
 {
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
   s_dynblockNMG.setState(std::move(rules));
 }
 
 void setSuffixDynamicRules(SuffixDynamicRules&& rules)
 {
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
   s_dynblockSMT.setState(std::move(rules));
+}
+
+void modifyClientAddressDynamicRules(const std::function<bool(ClientAddressDynamicRules&)>& modifier)
+{
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
+  auto blocks = getClientAddressDynamicRulesCopy();
+  std::vector<ComboAddress> newlyBlocked;
+  BPFBlockRollbackGuard rollbackGuard(newlyBlocked);
+  NewlyBlockedAddressesScope tracker(&newlyBlocked);
+
+  if (modifier(blocks)) {
+    s_dynblockNMG.setState(std::move(blocks));
+    rollbackGuard.commit();
+  }
+}
+
+void modifySuffixDynamicRules(const std::function<bool(SuffixDynamicRules&)>& modifier)
+{
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
+  auto blocks = getSuffixDynamicRulesCopy();
+  if (modifier(blocks)) {
+    s_dynblockSMT.setState(std::move(blocks));
+  }
 }
 
 void clearClientAddressDynamicRules()
 {
-  ClientAddressDynamicRules emptyNMG;
-  setClientAddressDynamicRules(std::move(emptyNMG));
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
+  auto rules = getClientAddressDynamicRulesCopy();
+  ClientAddressDynamicRules remaining;
+  for (const auto& entry : rules) {
+    if (g_defaultBPFFilter && entry.second.bpf) {
+      try {
+        g_defaultBPFFilter->unblock(entry.first.getNetwork());
+      }
+      catch (const std::exception& e) {
+        VERBOSESLOG(infolog("Error while removing eBPF dynamic block for %s: %s", entry.first.toString(), e.what()),
+                    dnsdist::logging::getTopLogger("dynamic-rules")->error(Logr::Info, e.what(), "Error while removing eBPF dynamic block", "dynamic_rule.key", Logging::Loggable(entry.first)));
+        remaining.insert(entry.first).second = entry.second;
+      }
+    }
+  }
+  s_dynblockNMG.setState(std::move(remaining));
 }
 
 void clearSuffixDynamicRules()
 {
+  std::unique_lock<std::mutex> lock(s_dynblocksMutex);
   SuffixDynamicRules emptySMT;
-  setSuffixDynamicRules(std::move(emptySMT));
+  s_dynblockSMT.setState(std::move(emptySMT));
 }
 
 LockGuarded<std::vector<std::shared_ptr<DynBlockRulesGroup>>> s_registeredDynamicBlockGroups;
