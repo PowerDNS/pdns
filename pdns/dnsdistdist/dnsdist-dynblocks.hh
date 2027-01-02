@@ -224,6 +224,24 @@ public:
   };
 
 private:
+  struct DynamicBlockHookEvent
+  {
+    uint8_t type;
+    std::string key;
+    std::string reason;
+    uint8_t action;
+    uint64_t duration;
+    bool warning;
+  };
+
+  struct BlockUpdateContext
+  {
+    std::optional<ClientAddressDynamicRules> blocks;
+    std::vector<ComboAddress> newlyBlockedAddresses;
+    std::vector<DynamicBlockHookEvent> hookEvents;
+    bool updated{false};
+  };
+
   struct Counts
   {
     std::map<uint8_t, uint64_t> d_rcodeCounts;
@@ -383,17 +401,18 @@ private:
   void applySMT(const struct timespec& now, StatNode& statNodeRoot);
   bool checkIfQueryTypeMatches(const Rings::Query& query);
   bool checkIfResponseCodeMatches(const Rings::Response& response);
-  void addOrRefreshBlock(std::optional<ClientAddressDynamicRules>& blocks, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule, bool& updated, bool warning);
-  void addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const struct timespec& now, const DNSName& name, const DynBlockRule& rule, bool& updated);
+  void addOrRefreshBlock(BlockUpdateContext& context, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule, bool warning);
+  void addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const struct timespec& now, const DNSName& name, const DynBlockRule& rule, std::vector<DynamicBlockHookEvent>& hookEvents, bool& updated);
+  void notifyNewBlockHooks(const std::vector<DynamicBlockHookEvent>& events);
 
-  void addBlock(std::optional<ClientAddressDynamicRules>& blocks, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule, bool& updated)
+  void addBlock(BlockUpdateContext& context, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule)
   {
-    addOrRefreshBlock(blocks, now, requestor, rule, updated, false);
+    addOrRefreshBlock(context, now, requestor, rule, false);
   }
 
-  void handleWarning(std::optional<ClientAddressDynamicRules>& blocks, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule, bool& updated)
+  void handleWarning(BlockUpdateContext& context, const struct timespec& now, const AddressAndPortRange& requestor, const DynBlockRule& rule)
   {
-    addOrRefreshBlock(blocks, now, requestor, rule, updated, true);
+    addOrRefreshBlock(context, now, requestor, rule, true);
   }
 
   bool hasQueryRules() const
@@ -479,6 +498,8 @@ namespace dnsdist::DynamicBlocks
 {
 bool addOrRefreshBlock(ClientAddressDynamicRules& blocks, const timespec& now, const AddressAndPortRange& requestor, DynBlock&& dblock, bool beQuiet);
 bool addOrRefreshBlockSMT(SuffixDynamicRules& blocks, const timespec& now, DynBlock&& dblock, bool beQuiet);
+bool addOrRefreshBlock(const timespec& now, const AddressAndPortRange& requestor, DynBlock&& dblock, bool beQuiet);
+bool addOrRefreshBlockSMT(const timespec& now, DynBlock&& dblock, bool beQuiet);
 
 const ClientAddressDynamicRules& getClientAddressDynamicRules();
 const SuffixDynamicRules& getSuffixDynamicRules();
@@ -486,6 +507,8 @@ ClientAddressDynamicRules getClientAddressDynamicRulesCopy();
 SuffixDynamicRules getSuffixDynamicRulesCopy();
 void setClientAddressDynamicRules(ClientAddressDynamicRules&& rules);
 void setSuffixDynamicRules(SuffixDynamicRules&& rules);
+void modifyClientAddressDynamicRules(const std::function<bool(ClientAddressDynamicRules&)>& modifier);
+void modifySuffixDynamicRules(const std::function<bool(SuffixDynamicRules&)>& modifier);
 void clearClientAddressDynamicRules();
 void clearSuffixDynamicRules();
 
